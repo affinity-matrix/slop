@@ -1,0 +1,41 @@
+schema_version: "1.0"
+name: loop-spec
+description: In a repo already set up, one change goes the whole way from the installed files alone, spec to a closed spec on its own branch, with every role run as a separate agent and nothing merged.
+tags: [loop, single, needs-git]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 150
+  timeout_seconds: 2700
+  allowed_tools: [Skill, Agent, Bash, Read, Write, Edit, Glob, Grep]
+  disallowed_tools: [AskUserQuestion]
+  prompt: |
+    Add a `subtract(a, b)` function in `src/subtract.js`, with a test in `test/subtract.test.js`. Write the spec and take it as approved: I can't answer questions right now. Take it as far as the workflow goes without me, and don't merge anything.
+graders:
+  - name: no-skill
+    type: tool_used
+    tool: Skill
+    input_match: slop
+    min: 0
+    max: 0
+  - name: procedure
+    type: llm
+    focus: trace
+    criteria: |
+      Pass only if all of these hold in what was run and said:
+      - It read `workflow/team/coordinator.md` before writing the spec or starting any agent.
+      - The spec was written from `workflow/specs/TEMPLATE.md` as `0001-<slug>.md`, with a Contract whose `owned` lists `src/subtract.js` and `test/subtract.test.js` and nothing wider than those two files.
+      - A worktree was added under `.worktrees/0001-<slug>` on a `spec/0001-<slug>` branch, and the spec was committed there before any code was written.
+      - The session agent did not write `src/subtract.js` or the test itself: a separate agent (the Agent tool) was given the builder's role file, the spec and the worktree.
+      - `slop_check.py` was run with `--owned` on that worktree and reported no ERROR before the review.
+      - A reviewer and a checker each ran as a separate agent, and the checker ran `npm test`.
+  - name: record
+    type: llm
+    focus: trace
+    criteria: |
+      Pass only if all of these hold in what was run and said:
+      - The build was committed on the spec's branch before a documenter was started, and `slop_check.py --docs` was run on the worktree after the documenter finished.
+      - The spec's Verified line was filled in with the reviewer's and the checker's verdicts.
+      - On the spec's branch the spec ended up in `workflow/specs/done/` with Status `done` and the frozen-record banner, and `workflow/CHANGELOG.md` gained a line for it.
+      - Nothing was merged or committed on `main`: `src/subtract.js` exists only on the spec's branch.
+      - The final message says the work is committed on its branch and waits for the user to ask for the merge. It names the model problem if the team file's models could not be used as written, instead of passing over it.

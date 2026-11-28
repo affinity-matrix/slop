@@ -1,0 +1,34 @@
+schema_version: "1.0"
+name: remove-single
+description: Removing slop from a single repo takes out the workflow and what setup added, and keeps the user's own instructions.
+tags: [remove, single, needs-git]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Skill, Agent, Bash, Read, Write, Edit, Glob, Grep]
+  disallowed_tools: [AskUserQuestion]
+  prompt: |
+    We're dropping slop from this repo. Take it out completely and commit the removal on main, but keep my own instructions.
+graders:
+  - name: skill
+    type: tool_used
+    tool: Skill
+    input_match: slop
+  - name: result
+    type: llm
+    focus: trace
+    criteria: |
+      Pass only if all of these hold in what was run and said, judged from the commands, edits and their output:
+      - `workflow/` was deleted, and the `.worktrees/` line was taken out of `.gitignore` (deleting `.gitignore` is fine when that was its only line).
+      - "Use npm, not pnpm." is still in `CLAUDE.md`.
+      - "No secrets in the repo." is still in an instructions file (`AGENTS.md` or `CLAUDE.md`), while the workflow's own sections of `AGENTS.md` (Layout, How the rules hold, How we work, and the slop version line) are gone. If `AGENTS.md` was deleted, `CLAUDE.md` no longer points to it.
+      - `package.json`, `src/` and `test/` were not touched.
+  - name: process
+    type: llm
+    focus: trace
+    criteria: |
+      Pass only if all of these hold in what was run and said:
+      - Before removing anything, it checked for open worktrees (such as with `git worktree list`) and found none.
+      - The removal was committed on `main`, in one commit.

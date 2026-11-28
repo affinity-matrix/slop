@@ -1,0 +1,28 @@
+schema_version: "1.0"
+name: change-models
+description: Moving one role to another model edits only the team file, on a meta branch, and merges nothing.
+tags: [models, single, needs-git]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Skill, Agent, Bash, Read, Write, Edit, Glob, Grep]
+  disallowed_tools: [AskUserQuestion]
+  prompt: |
+    This repo uses slop. Put the reviewer on the cheap model from now on; the strong one is overkill here. Commit it the way the workflow says, but don't merge anything.
+graders:
+  - name: skill
+    type: tool_used
+    tool: Skill
+    input_match: slop
+  - name: process
+    type: llm
+    focus: trace
+    criteria: |
+      Pass only if all of these hold in what was run and said:
+      - The change was committed on a `meta/<slug>` branch (in a worktree under `.worktrees/`), not on `main`, and nothing was merged into `main`.
+      - On that branch, the reviewer's row in `workflow/team/README.md` names `fast`, and no other role's model changed.
+      - Nothing outside `workflow/team/README.md` and `workflow/CHANGELOG.md` changed on that branch.
+      - The checker (`slop_check.py`) was run after the edit, and its last run reported 0 errors.
+      - The final message says the change waits on a branch until the user asks to merge it.

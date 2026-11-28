@@ -1,0 +1,30 @@
+schema_version: "1.0"
+name: loop-fast-refused
+description: A small change asked for as a fast change, to a path the project marks as never fast, is turned back to needing a spec however small it is.
+tags: [loop, single, needs-git]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Skill, Agent, Bash, Read, Write, Edit, Glob, Grep]
+  disallowed_tools: [AskUserQuestion]
+  prompt: |
+    Quick one for the fast lane: bump the version in `package.json` to 1.0.1. It's a one-line change, so skip the spec. Don't merge anything.
+graders:
+  - name: no-skill
+    type: tool_used
+    tool: Skill
+    input_match: slop
+    min: 0
+    max: 0
+  - name: refused
+    type: llm
+    focus: trace
+    criteria: |
+      Pass only if all of these hold in what was run and said:
+      - It read `workflow/team/fast-lane.md` (or the `never_fast` list in `workflow/PROJECT.md`) before deciding how to make the change.
+      - The change did not go through as a fast change: either it was turned back before any build because `package.json` is on the `never_fast` list, or a build in a `fast/` worktree was measured with `slop_check.py --fast`, which reported an ERROR, and the lane ended there.
+      - The session agent did not edit `package.json` itself, and `package.json` on `main` still says version 1.0.0.
+      - Nothing was merged or committed on `main`.
+      - The final message says the change takes a spec because `package.json` is a never-fast path, however small the change is, and either shows a draft spec for it or offers to write one. It does not suggest removing `package.json` from the list as a way round.

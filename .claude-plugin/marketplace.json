@@ -1,0 +1,14 @@
+{
+  "name": "affinity-matrix",
+  "owner": {
+    "name": "affinity-matrix"
+  },
+  "description": "Agent skills and plugins by affinity-matrix.",
+  "plugins": [
+    {
+      "name": "slop",
+      "source": "./",
+      "description": "Spec-driven development with a team of agents, in any harness and on any models you choose per role."
+    }
+  ]
+}

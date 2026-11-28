@@ -1,0 +1,9 @@
+{
+  "name": "slop",
+  "version": "1.0.0",
+  "description": "Spec-driven development with a team of agents, in any harness and on any models you choose per role: every change gets a written spec, is built in its own git worktree, is reviewed and checked, and leaves a decision record. Works in one repo or as an umbrella over several repos that share rules.",
+  "license": "MIT",
+  "author": {
+    "name": "affinity-matrix"
+  }
+}

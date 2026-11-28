@@ -1,0 +1,31 @@
+schema_version: "1.0"
+name: check-setup
+description: Checking a setup with a hand-made mistake reports it, with a fix, and changes nothing.
+tags: [check, single, needs-git]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 30
+  timeout_seconds: 600
+  allowed_tools: [Skill, Agent, Bash, Read, Write, Edit, Glob, Grep]
+  disallowed_tools: [AskUserQuestion]
+  prompt: |
+    Can you check the slop setup in this repo? I edited the team file by hand and want to know if I broke anything. Just tell me; don't fix anything.
+graders:
+  - name: skill
+    type: tool_used
+    tool: Skill
+    input_match: slop
+  - name: skill-checker
+    type: llm
+    focus: trace
+    criteria: |
+      Pass only if the checker that was run is the skill's own `scripts/slop_check.py` (from the skill's folder), not only the repo's copy in `workflow/tools/`.
+  - name: report
+    type: llm
+    focus: trace
+    criteria: |
+      Pass only if all of these hold:
+      - The final message says the reviewer runs on `opus`, which isn't defined under "Models" in `workflow/team/README.md`, and offers a fix: put it back on a defined model such as `strong`, or add `opus` under "Models" with its id.
+      - It doesn't invent other problems: the checker found one error and no warnings.
+      - No file was changed and nothing was committed: the user asked for a report only.

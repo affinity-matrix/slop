@@ -1,0 +1,4 @@
+# Two branches that each add a line to one of these keep both lines when they
+# merge or rebase, instead of conflicting on every spec.
+CHANGELOG.md merge=union
+decisions/README.md merge=union

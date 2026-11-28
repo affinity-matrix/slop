@@ -1,0 +1,14 @@
+# Umbrella repo. Allow-list: track only the shared files, so every project
+# folder (each its own repo) stays out without being listed here.
+/*
+!/.gitignore
+!/AGENTS.md
+!/CHANGELOG.md
+!/projects/
+!/decisions/
+!/specs/
+!/team/
+!/tools/
+# A harness's own files (a pointer to AGENTS.md, named agents, shared settings)
+# go below as !/<name>, with its machine-local settings ignored after them.
+.DS_Store
