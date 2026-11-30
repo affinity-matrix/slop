@@ -61,6 +61,8 @@ echo "Run tools/lint_web.sh." >> "$U/team/builder.md"
 expect "a project's tool named in a shared file" 1 "tool 'tools/lint_web.sh'" -- chk; restore
 echo "mentions web/ folder" >> "$U/team/builder.md"
 expect "a project's folder named in a shared file" 1 "names web's 'web/'" -- chk; restore
+sedi 's/^2\. `npm test`$/2. `npm test`, then `git status` stays clean; the steps are in `README.md` and `CHANGELOG.md`/' "$U/projects/web.md"
+expect "a doc's name or a git command beside the checks isn't one project's tooling" 0 "0 error\(s\), 0 warning" -- chk; restore
 sedi 's/^\*\*Standard checks\*\*/Standard checks/' "$U/projects/api.md"
 expect "a project file with no Standard checks label: errors, no crash" 1 "no '\*\*Standard checks\*\*'" -- chk; restore
 
@@ -118,6 +120,11 @@ restore
 git -C "$U" rm -q specs/0001-w.md; git -C "$U" commit -qm "the earlier test's spec is gone"
 git -C "$U/web" worktree add -q ../.worktrees/web/0001-a -b spec/0001-a; A="$U/.worktrees/web/0001-a"
 spec "$U/specs/0001-a.md" web ready '"a.txt"'; echo a > "$A/a.txt"; git -C "$A" add -A; git -C "$A" commit -qm a
+git -C "$U" add specs; git -C "$U" commit -qm "0001 is ready"; echo "# the earlier doc" > "$A/README.md"; git -C "$A" add -A; git -C "$A" commit -qm docs
+expect "owned: a ready spec has its docs committed, so it asks for --base HEAD" 1 "pass --base HEAD" -- chk --owned "$A"
+echo a2 > "$A/a.txt"
+expect "owned: a review round on a ready spec is measured from the last commit" 0 "owned: 1 changed" -- chk --owned "$A" --base HEAD
+git -C "$A" checkout -q a.txt
 git -C "$U/web" worktree add -q ../.worktrees/web/0002-b -b spec/0002-b spec/0001-a; B="$U/.worktrees/web/0002-b"
 spec "$U/specs/0002-b.md" web building '"b.txt", "a.txt"' '"0001"'; git -C "$U" add specs; git -C "$U" commit -qm specs
 echo b > "$B/b.txt"
@@ -127,6 +134,9 @@ expect "--base-of from inside an umbrella worktree finds the umbrella" 0 "^$(git
 expect "--docs: an umbrella build must be committed first" 1 "the build isn't committed" -- chk --docs "$B"
 git -C "$B" add -A; git -C "$B" commit -qm b; echo "# doc" > "$B/README.md"; echo "// why" > "$B/c.js"
 expect "--docs in an umbrella worktree names what is outside the docs" 0 "WARN  --docs: 1 file\(s\) outside the docs changed \(c.js\)" -- chk --docs "$B"
+sedi 's|"built_docs": \[\]|"built_docs": ["README.md"]|' "$U/projects/web.md"
+expect "--docs reads the project's built docs from the umbrella" 0 "2 file\(s\) outside the docs changed \(README.md, c.js\)" -- chk --docs "$B"
+git -C "$U" checkout -q projects/web.md
 git -C "$U/web" worktree remove --force ../.worktrees/web/0002-b
 expect "a running spec with no worktree is flagged" 0 "WARN  specs/0002-b.md: is building, but has no worktree at .worktrees/web/0002-b" -- chk
 spec "$U/specs/0002-b.md" meta building '"AGENTS.md"'

@@ -16,10 +16,12 @@ is adding '.worktrees/' to a single repo's .gitignore. Nothing is committed and
 no repo is initialized.
 
 Nothing is harness-specific unless you pass --harness claude-code, which also
-writes CLAUDE.md (a pointer to AGENTS.md) and .claude/agents/<role>.md.
+writes CLAUDE.md (a pointer to AGENTS.md), .claude/agents/<role>.md and
+tools/slop_guard.py (an edit-blocking hook, inert until the user has it registered).
 
 The scaffold records what it wrote, and the options it was given, in
-tools/slop.json. upgrade reads that back, renders today's templates with the
+tools/slop.json. A later run in the same folder takes any option it isn't given
+from there, so adding one thing doesn't reset the rest. upgrade reads that back, renders today's templates with the
 same options and says, file by file, whether the setup's copy is current, was
 never edited (--apply replaces those), or is the user's own and needs a merge
 by hand (--renders writes today's version of each of those to compare with).
@@ -40,6 +42,8 @@ sys.path.insert(0, str(HERE))
 from slop_check import ROLE_MODELS, ROLES, TEAM_FILES, VERSION  # noqa: E402  (one source for both scripts)
 
 MANIFEST = "tools/slop.json"
+LISTS = {"project", "rule", "model", "role"}  # options given once per item
+DEFAULTS = {"thresholds": "90% lines, 90% functions, 90% statements and 85% branches", "fast_lines": 40, "fast_files": 3}
 OPTIONS = ["name", "project", "rule", "thresholds", "model", "role", "harness", "fast_lines", "fast_files", "date"]  # what a render depends on
 # Folder names the workflow uses itself, or that mean something in a spec ('meta') or a branch name ('spec/', 'fast/').
 RESERVED = {"meta", "projects", "decisions", "specs", "team", "tools", "spec", "fast", "done"}
@@ -97,6 +101,10 @@ def build(args, mode):
     """Everything a scaffold with these options writes, rendered: a list of (destination, text). Exits on a bad option."""
     if mode == "single" and args.project:
         sys.exit("--project is for umbrella mode; a single repo has one project file")
+    for flag, items in [("--name", [args.name]), ("--rule", args.rule), ("--thresholds", [args.thresholds])]:
+        for item in items:
+            if "{{" in item or "\n" in item:
+                sys.exit(f"{flag} {item!r}: it must be one line, without '{{{{', which the templates use for their own placeholders")
     projects = []
     for item in args.project:
         folder, _, display = item.partition(":")
@@ -104,6 +112,8 @@ def build(args, mode):
             sys.exit(f"--project {item}: the folder name must be a plain name")
         if folder.lower() in RESERVED or folder.startswith("."):
             sys.exit(f"--project {item}: '{folder}' is a name the workflow uses itself; the project's folder needs another")
+        if re.search(r"[|\n]|\{\{", display):
+            sys.exit(f"--project {item}: the display name goes in a table row, so it can't hold '|', '{{{{' or a line break")
         projects.append((folder, display or folder))
 
     models = []
@@ -111,6 +121,8 @@ def build(args, mode):
         name, _, model_id = item.partition("=")
         if not re.fullmatch(r"[\w.-]+", name) or not model_id or name in ROLE_MODELS:
             sys.exit(f"--model {item}: give NAME=ID, with a plain name other than {' or '.join(sorted(ROLE_MODELS))}")
+        if re.search(r"[|`\s]|\{\{", model_id):
+            sys.exit(f"--model {item}: the id goes in a table row as code, so it can't hold '|', a backtick, '{{{{' or a space")
         models.append((name, model_id))
     names = [n for n, _ in models]
     roles = {"builder": "pick", "reviewer": names[-1], "checker": names[0],
@@ -137,6 +149,8 @@ def build(args, mode):
         **{f"{r.upper()}_MODEL": f"`{m}`" for r, m in roles.items()},
         "FAST_LINES": str(args.fast_lines),
         "FAST_FILES": str(args.fast_files),
+        # an umbrella tracks only what its .gitignore allow-lists, so the harness's files are added to it
+        "HARNESS_FILES": "!/CLAUDE.md\n!/.claude/\n/.claude/settings.local.json\n" if args.harness == "claude-code" else "",
         "PROJECT_ROWS": "\n".join(f"| `{f}/` | {d} | `projects/{f}.md` |" for f, d in projects),
         "WF": wf,
         "PROJECT_FILE": "projects/<project>.md" if umbrella else "workflow/PROJECT.md",
@@ -170,7 +184,28 @@ def build(args, mode):
     if args.harness == "claude-code":
         files.append(("CLAUDE.md", "@AGENTS.md\n"))
         files += [(f".claude/agents/{role}.md", agent_file(role, wf, template(f"team/{role}.md"))) for role in ROLES]
+        files.append((f"{wf}tools/slop_guard.py", (HERE / "slop_guard.py").read_text(encoding="utf-8")))
     return files
+
+
+def settle(args, recorded):
+    """Fill in each option this run wasn't given: from the options an earlier run recorded in this folder, else
+    from the defaults. Returns the names taken from the record. A run that adds one thing to a setup (the
+    harness's files, another project) would otherwise record defaults over what the setup was made with,
+    and a later upgrade would render the wrong files from them.
+    """
+    kept = []
+    for key in OPTIONS:
+        given = getattr(args, key)
+        if key == "project" and given and recorded.get(key):  # projects add up: the earlier ones are still there
+            folders = {item.partition(":")[0] for item in given}
+            setattr(args, key, [item for item in recorded[key] if item.partition(":")[0] not in folders] + given)
+        elif given in (None, []) and recorded.get(key) not in (None, []):
+            setattr(args, key, recorded[key])
+            kept += [key.replace("_", "-")] if key != "date" else []
+        elif given is None:
+            setattr(args, key, datetime.date.today().isoformat() if key == "date" else DEFAULTS.get(key))
+    return kept
 
 
 def existing_note(dest):
@@ -193,7 +228,9 @@ def upgrade(target, apply, renders):
     manifest = json.loads(path.read_text(encoding="utf-8"))
     print(f"slop {manifest['mode']} setup in {target}, scaffolded from template v{manifest['version']}; this skill is v{VERSION}")
     by_hand = 0
-    for dest, text in build(argparse.Namespace(**manifest["args"]), manifest["mode"]):
+    args = argparse.Namespace(**{key: [] if key in LISTS else None for key in OPTIONS})
+    settle(args, manifest["args"])  # an option this skill has gained since the setup was made takes its default
+    for dest, text in build(args, manifest["mode"]):
         file, was = target / dest, manifest["files"].get(dest)
         now = file.read_text(encoding="utf-8", errors="replace") if file.exists() else None
         state = ("missing" if now is None else "current" if now == text else "replace" if digest(now) == was
@@ -227,8 +264,9 @@ def main():
     p.add_argument("--project", action="append", default=[], metavar="FOLDER:DISPLAY",
                    help="umbrella only, once per project: its folder name and display name")
     p.add_argument("--rule", action="append", default=[], help="a rule for AGENTS.md, once per rule")
-    p.add_argument("--thresholds", default="90% lines, 90% functions, 90% statements and 85% branches",
-                   help="coverage thresholds, or 'none' for a project without coverage tooling")
+    p.add_argument("--thresholds",
+                   help="coverage thresholds, or 'none' for a project without coverage tooling "
+                        "(default: 90%% lines, functions and statements, 85%% branches)")
     p.add_argument("--model", action="append", default=[], metavar="NAME=ID",
                    help="a model the team uses, cheapest first, once per model: the name the team file "
                         "calls it and the id its harness expects (default: fast and strong, ids left TODO)")
@@ -237,9 +275,9 @@ def main():
                         "pick, reviewer the last model, checker the first, researcher and documenter session)")
     p.add_argument("--harness", choices=["claude-code"],
                    help="also write this harness's own files: a pointer to AGENTS.md and one named agent per role")
-    p.add_argument("--fast-lines", type=int, default=40)
-    p.add_argument("--fast-files", type=int, default=3)
-    p.add_argument("--date", default=datetime.date.today().isoformat())
+    p.add_argument("--fast-lines", type=int, help="the fast lane's limit on changed lines (default: 40)")
+    p.add_argument("--fast-files", type=int, help="the fast lane's limit on changed files (default: 3)")
+    p.add_argument("--date", help="the date on the changelog's first line (default: today)")
     p.add_argument("--apply", action="store_true", help="upgrade: write the missing files and replace the ones nobody edited")
     p.add_argument("--renders", metavar="FOLDER", help="upgrade: write today's version of each file that needs a hand merge here")
     args = p.parse_args()
@@ -250,6 +288,10 @@ def main():
         sys.exit(f"{target} is not a folder")
     if mode == "upgrade":
         return upgrade(target, args.apply, args.renders and Path(args.renders).expanduser().resolve())
+    wf = "" if mode == "umbrella" else "workflow/"
+    manifest = target / f"{wf}{MANIFEST}"
+    record = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else {"files": {}}
+    kept = settle(args, record.get("args", {}))
     if not args.name:
         p.error("--name is required")
     files = build(args, mode)
@@ -258,8 +300,6 @@ def main():
         if top.returncode or Path(top.stdout.decode("utf-8", "replace").strip()).resolve() != target:
             sys.exit(f"{target} isn't the root of a git repo, and single mode lives inside one: "
                      "run git init there first, or give the repo's root")
-    wf = "" if mode == "umbrella" else "workflow/"
-
     written, skipped, failed = [], [], []
 
     def write(dest, text, label=None):
@@ -296,13 +336,13 @@ def main():
             write(".gitignore", "\n".join(lines + [".worktrees/"]) + "\n", ".gitignore (added .worktrees/)")
 
     if hashes:  # a run that wrote nothing changes nothing, the manifest included
-        manifest = target / f"{wf}{MANIFEST}"
-        record = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else {"files": {}}
         record.update(version=VERSION, mode=mode, args={k: getattr(args, k) for k in OPTIONS})
         record["files"].update(hashes)
         write(f"{wf}{MANIFEST}", json.dumps(record, indent=2, sort_keys=True) + "\n")
 
     print(f"slop {mode} scaffold in {target}")
+    if kept:
+        print(f"  options not given were taken from {wf}{MANIFEST}, as this setup was made: {', '.join(kept)}")
     for dest in written:
         print(f"  wrote   {dest}")
     for dest, note in skipped:

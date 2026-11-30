@@ -11,4 +11,4 @@
 !/tools/
 # A harness's own files (a pointer to AGENTS.md, named agents, shared settings)
 # go below as !/<name>, with its machine-local settings ignored after them.
-.DS_Store
+{{HARNESS_FILES}}.DS_Store

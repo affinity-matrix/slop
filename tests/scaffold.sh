@@ -32,7 +32,7 @@ for mode in single umbrella; do
   try "model names with dots and dashes" $mode ${P[@]+"${P[@]}"} --model fast-1.5=x --model big_2=y
 done
 echo "== bad options are refused, and write nothing =="
-for args in "single --role builder=nosuch" "single --role nobody=session" "single --model session=x" "single --model bad/name=x" "single --model noid" "single --model =x" "single --project a:b" "umbrella --project bad/name:X" "umbrella --project meta:X" "umbrella --project team:X" "umbrella --project Specs:X" "umbrella --project .git:X"; do
+for args in "single --role builder=nosuch" "single --role nobody=session" "single --model session=x" "single --model bad/name=x" "single --model noid" "single --model =x" "single --project a:b" "single --model a=b|c" "single --rule x{{WF}}y" "single --thresholds {{WF}}" "umbrella --project a:b|c" "umbrella --project bad/name:X" "umbrella --project meta:X" "umbrella --project team:X" "umbrella --project Specs:X" "umbrella --project .git:X"; do
   d="$TMP/bad$((n++))"; mkdir -p "$d"; git -C "$d" init -q -b main  # a repo, so the option is the only thing wrong
   $SC ${args%% *} "$d" --name M ${args#* } >"$TMP/out.txt" 2>&1; got=$?
   if [ $got = 1 ] && grep -q -- "--" "$TMP/out.txt" && [ -z "$(ls -A "$d" | grep -v '^\.git$')" ]; then ok "refused, nothing written: $args"; else fail "refused, nothing written: $args (exit $got, $(ls -A "$d" | head -3 | tr '\n' ' '))"; fi
@@ -46,7 +46,8 @@ $SC single "$d" --name D >"$TMP/out.txt" 2>&1
 grep -q "wrote   .gitignore (added .worktrees/)" "$TMP/out.txt" && ok "the .gitignore edit is reported as an edit" || fail "the .gitignore edit is reported as an edit"
 d="$TMP/det2"; mkdir -p "$d/workflow/specs/done"; git -C "$d" init -q -b main
 $SC single "$d" --name D >/dev/null 2>&1; [ -e "$d/workflow/specs/done/.gitkeep" ] && ok "an empty done/ gets a .gitkeep" || fail "an empty done/ gets a .gitkeep"
-$SC single "$TMP/det2" >"$TMP/out.txt" 2>&1; [ $? != 0 ] && ok "--name is required" || fail "--name is required"
+d="$TMP/det2b"; mkdir -p "$d"; git -C "$d" init -q -b main
+$SC single "$d" >"$TMP/out.txt" 2>&1; [ $? != 0 ] && [ -z "$(ls -A "$d" | grep -v '^\.git$')" ] && ok "--name is required in a folder with no setup" || fail "--name is required"
 d="$TMP/det3"; mkdir -p "$d"; git -C "$d" init -q -b main
 $SC umbrella "$d" --name D --project solo >/dev/null 2>&1
 grep -q '^| `solo/` | solo | `projects/solo.md` |$' "$d/AGENTS.md" && ok "a project given without a display name is shown by its folder name" || fail "project display name default"
@@ -70,6 +71,64 @@ after=$(find "$d" -type f -not -path '*/.git/*' | sort | xargs cksum | cksum)
 [ "$before" = "$after" ] && ok "a second run changes nothing" || fail "a second run changed files"
 printf '# stale\n' > "$d/workflow/tools/slop_check.py"
 $SC single "$d" --name M >"$TMP/out.txt" 2>&1; grep -q "differs from this skill's" "$TMP/out.txt" && [ "$(cat "$d/workflow/tools/slop_check.py")" = "# stale" ] && ok "a stale checker is reported, not replaced" || fail "stale checker handling"
+
+echo "== a later run keeps the options the setup was made with =="
+d="$TMP/again"; mkdir -p "$d"; git -C "$d" init -q -b main
+$SC single "$d" --name Again --model a=m1 --model b=m2 --role checker=b --thresholds none --fast-lines 10 >/dev/null 2>&1
+$SC single "$d" --harness claude-code >"$TMP/out.txt" 2>&1
+grep -q "options not given were taken from workflow/tools/slop.json, as this setup was made: name, thresholds, model, role, fast-lines, fast-files" "$TMP/out.txt" && ok "it says which options it took from the record" || fail "no note about recorded options"
+grep -q "wrote   .claude/agents/builder.md" "$TMP/out.txt" && [ -f "$d/workflow/tools/slop_guard.py" ] && ok "the run adds the harness's files" || fail "harness files not added"
+python3 -c '
+import json, sys
+a = json.load(open(sys.argv[1]))["args"]
+assert a["model"] == ["a=m1", "b=m2"] and a["role"] == ["checker=b"] and a["thresholds"] == "none" and a["fast_lines"] == 10 and a["fast_files"] == 3
+assert a["harness"] == "claude-code" and a["name"] == "Again"
+' "$d/workflow/tools/slop.json" && ok "the record keeps the earlier options and gains the new one" || fail "a later run reset the recorded options"
+$SC upgrade "$d" >"$TMP/out.txt" 2>&1; ! grep -v "^  current  \|^slop single setup" "$TMP/out.txt" | grep -q . && ok "so upgrade still sees every file as current, the team file included" || fail "upgrade after a later run"
+rm "$d/workflow/team/fast-lane.md"; $SC single "$d" --fast-lines 20 >/dev/null 2>&1
+grep -q '"max_lines": 20' "$d/workflow/team/fast-lane.md" && grep -q '"fast_lines": 20' "$d/workflow/tools/slop.json" && ok "an option given again replaces the recorded one" || fail "a given option didn't replace the recorded one"
+d="$TMP/again2"; mkdir -p "$d"; git -C "$d" init -q -b main
+$SC umbrella "$d" --name U --project web:Web --model a=m1 >/dev/null 2>&1; $SC umbrella "$d" --project api:Api --project web:Website >"$TMP/out.txt" 2>&1
+grep -q "wrote   projects/api.md" "$TMP/out.txt" && python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["args"]["project"] == ["api:Api", "web:Website"]' "$d/tools/slop.json" && ok "projects add up across runs, the later display name winning" || fail "projects across runs"
+python3 -c '
+import json, sys
+m = json.load(open(sys.argv[1])); del m["args"]["fast_files"], m["args"]["harness"]; json.dump(m, open(sys.argv[1], "w"))
+' "$d/tools/slop.json"
+$SC upgrade "$d" >"$TMP/out.txt" 2>&1; [ $? = 0 ] && grep -q "^  current  team/fast-lane.md" "$TMP/out.txt" && ok "upgrade gives an option the record lacks its default" || fail "upgrade with an option missing from the record"
+
+echo "== an umbrella's harness files are allow-listed =="
+d="$TMP/uh"; mkdir -p "$d"; git -C "$d" init -q -b main
+$SC umbrella "$d" --name U --project web:Web --harness claude-code >/dev/null 2>&1; python3 "$d/tools/slop_check.py" "$d" >"$TMP/out.txt" 2>&1
+! grep -q "isn't allow-listed" "$TMP/out.txt" && grep -qx '!/.claude/' "$d/.gitignore" && grep -qx '/.claude/settings.local.json' "$d/.gitignore" && ok "CLAUDE.md and .claude/ are tracked, the machine-local settings aren't" || fail "umbrella harness allow-list"
+: > "$d/.claude/settings.local.json"; : > "$d/.claude/settings.json"
+[ "$(git -C "$d" status --short --untracked-files=all | grep -c 'settings')" = 1 ] && ok "git agrees" || fail "git doesn't ignore settings.local.json"
+! grep -q "claude" "$TMP/det3/.gitignore" && ok "without --harness the allow-list names no harness" || fail "harness lines without --harness"
+
+echo "== the edit hook =="
+guard() { # NAME WANT_EXIT SETUP FILE_PATH [CWD]
+  local g; g="$(ls "$3"/workflow/tools/slop_guard.py "$3"/tools/slop_guard.py 2>/dev/null | head -1)"
+  printf '{"tool_name":"Edit","tool_input":{"file_path":"%s"},"cwd":"%s"}' "$4" "${5:-$3}" | python3 "$g" >"$TMP/out.txt" 2>&1; local got=$?
+  [ "$got" = "$2" ] && ok "$1" || { fail "$1 (exit $got, wanted $2)"; sed 's/^/        | /' "$TMP/out.txt"; }
+}
+d="$TMP/again"; mkdir -p "$d/src" "$d/.worktrees/0001-x/src"
+guard "single: a project file in the main checkout is refused" 2 "$d" "$d/src/a.py"
+grep -q "^slop: src/a.py is in the main checkout" "$TMP/out.txt" && ok "…with the reason on stderr" || fail "the refusal's reason"
+guard "single: a relative path is read from the call's folder" 2 "$d" "a.py" "$d/src"
+guard "single: AGENTS.md changes on a meta branch, not in place" 2 "$d" "$d/AGENTS.md"
+guard "single: a worktree's files pass" 0 "$d" "$d/.worktrees/0001-x/src/a.py"
+guard "single: a spec draft under workflow/ passes" 0 "$d" "$d/workflow/specs/0001-x.md"
+guard "single: a file outside the repo passes" 0 "$d" "$TMP/elsewhere.txt"
+guard "single: a path that climbs out of a worktree is seen for what it is" 2 "$d" "$d/.worktrees/0001-x/../../src/a.py"
+d="$TMP/uh"; mkdir -p "$d/web/src" "$d/notes"; git -C "$d/web" init -q -b main
+guard "umbrella: a file in a project's own folder is refused" 2 "$d" "$d/web/src/a.js"
+grep -q "under .worktrees/web/" "$TMP/out.txt" && ok "…and told where its worktrees are" || fail "the umbrella refusal's reason"
+guard "umbrella: a project's worktree passes" 0 "$d" "$d/.worktrees/web/0001-x/src/a.js"
+guard "umbrella: the umbrella's own files pass" 0 "$d" "$d/team/README.md"
+guard "umbrella: a folder that isn't a repo isn't a project" 0 "$d" "$d/notes/a.md"
+for bad in 'not json' '[]' '{}' '{"tool_input": {"file_path": 7}}' '{"tool_input": {"notebook_path": ""}}'; do
+  printf '%s' "$bad" | python3 "$d/tools/slop_guard.py" >/dev/null 2>&1; [ $? = 0 ] && ok "a call it can't read passes: $bad" || fail "the hook failed shut on: $bad"
+done
+printf '{"tool_input":{"notebook_path":"%s"}}' "$d/web/n.ipynb" | python3 "$d/tools/slop_guard.py" >/dev/null 2>&1; [ $? = 2 ] && ok "a notebook's path is read too" || fail "notebook_path"
 
 echo "== no debris =="
 [ -z "$(find "$SKILL" -name __pycache__ -o -name '*.pyc')" ] && ok "nothing compiled into the skill folder" || fail "bytecode in the skill folder"

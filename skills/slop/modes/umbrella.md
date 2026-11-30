@@ -15,7 +15,8 @@ An umbrella folder that is its own git repo, holding the rules and the record. E
   specs/                         TEMPLATE.md, BACKLOG.md, open specs, done/
   team/                          README.md (models, dispatch), one file per role,
                                  coordinator.md, fast-lane.md
-  tools/                         slop_check.py, slop.json (what the scaffold wrote)
+  tools/                         slop_check.py, slop.json (what the scaffold wrote),
+                                 slop_guard.py (the edit hook, with --harness claude-code)
   (the harness's own files)      a pointer to AGENTS.md, named agents: skill step 4
   .worktrees/<project>/          one worktree per spec or fast change
   .gitignore                     allow-list: tracks only the files above

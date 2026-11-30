@@ -52,6 +52,16 @@ printf '\n> **Frozen record.** Finished 2026-11-24.\n' >> "$WT/workflow/specs/do
 sedi 's/- \*\*Status:\*\* building/- **Status:** done/' "$WT/workflow/specs/done/0001-greet.md"
 git -C "$WT" add -A; git -C "$WT" commit -qm close
 expect "closed spec in the worktree: root check still clean" 0 "0 error" -- chk
+# a pull request's review round comes after the close: the docs are committed, and the spec sits in done/
+echo "- 0001 greet" >> "$WT/workflow/CHANGELOG.md"; git -C "$WT" add -A; git -C "$WT" commit -qm docs
+expect "owned: after the close, the default base would count the docs, so it asks for --base HEAD" 1 "pass --base HEAD" -- chk --owned "$WT"
+echo "def hi(): return 'hello'" > "$WT/src/greet.py"
+expect "owned: a review round after the close is measured from the last commit" 0 "owned: 1 changed file\(s\); workflow/specs/done/0001-greet.md" -- chk --owned "$WT" --base HEAD
+echo evil > "$WT/package.json"
+expect "owned: …and still holds the builder to the spec" 1 "package.json changed, but" -- chk --owned "$WT" --base HEAD
+rm "$WT/package.json"; sedi 's|"src/greet.py"|"src/"|' "$WT/workflow/specs/done/0001-greet.md"
+expect "owned: a closed spec's Contract is still the one first committed" 1 "changed since it was committed" -- chk --owned "$WT" --base HEAD
+git -C "$WT" checkout -q -- .
 gitc merge -q --ff-only spec/0001-greet; gitc worktree remove --force ".worktrees/0001-greet"; gitc branch -q -d spec/0001-greet
 expect "after merge + worktree removal: clean, 0 warnings" 0 "0 error\(s\), 0 warning" -- chk
 
@@ -386,9 +396,31 @@ git -C "$D" checkout -q workflow/specs/0001-d.md
 sedi 's/^- \*\*Checker:\*\* none/&\n- **Verified:** reviewer PASS (strong), checker PASS (fast), 1 round/' "$D/workflow/specs/0001-d.md"
 printf -- '- **Verified:** reviewer PASS\n' >> "$D/workflow/specs/0001-d.md"
 expect "the Verified line is the coordinator's to fill in" 0 "docs: 4 changed" -- chk --docs "$D"
+# docs the build reads are source to this check, listed in the main checkout's project file
+mkdir -p "$D/site"; echo "# page" > "$D/site/index.md"
+expect "a doc nothing lists as built is a doc" 0 "docs: 5 changed file\(s\), 0 outside the docs" -- chk --docs "$D"
+sedi 's|"built_docs": \[\]|"built_docs": ["site/"]|' "$R/workflow/PROJECT.md"
+expect "a doc the build reads sends the build through its checks again" 0 "WARN  --docs: 1 file\(s\) outside the docs changed \(site/index.md\)" -- chk --docs "$D"
+sedi 's|"built_docs": \["site/"\]|"built_docs": "site/"|' "$R/workflow/PROJECT.md"
+expect "built_docs must be a list of globs" 1 "the built-docs block's 'built_docs' must be a list of globs" -- chk
+gitc checkout -q workflow/PROJECT.md; rm -r "$D/site"
 echo junk > "$(git -C "$D" rev-parse --absolute-git-dir)/index"
 expect "docs: a diff git can't make stops the check" 1 "git can't diff" -- chk --docs "$D"
 expect "--docs on a fast-lane worktree is refused: the lane has no documenter" 1 "isn't a spec's worktree" -- bash -c "git -C $R worktree add -q .worktrees/quick -b fast/quick; python3 $R/workflow/tools/slop_check.py $R --docs $R/.worktrees/quick"
+
+echo "== 7b. a change to the workflow itself, on a meta branch =="
+fresh meta
+gitc worktree add -q .worktrees/models -b meta/models; M="$(wt models)"
+sedi 's/^| reviewer | `strong` |/| reviewer | `fast` |/' "$M/workflow/team/README.md"
+expect "the structure check runs on a meta worktree's own copy" 0 "^single: 0 error" -- $C "$M"
+sedi 's/^| reviewer | `fast` |/| reviewer | `nosuch` |/' "$M/workflow/team/README.md"
+expect "…and catches what the change broke there, before it merges" 1 "reviewer runs on 'nosuch'" -- $C "$M"
+gitc worktree add -q .worktrees/0001-rules -b meta/0001-rules; M="$(wt 0001-rules)"
+spec_text 0001 building '"AGENTS.md"' > "$M/workflow/specs/0001-rules.md"; git -C "$M" add -A; git -C "$M" commit -qm spec
+echo "- A new rule." >> "$M/AGENTS.md"
+expect "a workflow change with a spec is held to it by --owned" 0 "owned: 1 changed" -- chk --owned "$M"
+echo x >> "$M/workflow/team/builder.md"
+expect "…including what it doesn't own" 1 "workflow/team/builder.md changed, but" -- chk --owned "$M"
 
 echo "== 8. a spec's life: ready, dropped, and what gets left behind =="
 fresh life
@@ -441,6 +473,8 @@ exc "a numbered item with no record" 1 "exception without a decision record" "1.
 exc "a table row with no record" 1 "exception without a decision record: Generated code not covered" "$(printf '| What | Why |\n|---|---|\n| Generated code | not covered |')"
 exc "a table row that links its record" 0 "0 error\(s\), 0 warning" "$(printf '| What | Record |\n|---|---|\n| Generated code | [0042](decisions/0042-looser.md) |')"
 exc "'None yet' is no exception" 0 "0 error\(s\), 0 warning" "- None yet."
+exc "'None yet: …' with a note is refused, and told what to write" 1 "None yet: the first spec adds any. \(write a plain '- None.'" "- None yet: the first spec adds any."
+exc "'None of …' is an exception, not an empty list" 1 "exception without a decision record: None of the coverage" "- None of the coverage rules cover generated code."
 exc "a paragraph after the list isn't read as part of the last bullet" 1 "exception without a decision record: Generated code is not covered\.$" "$(printf -- '- Generated code is not covered.\n\nSee decision 0042 for something else.')"
 cp "$R/proj.bak" "$R/workflow/PROJECT.md"
 

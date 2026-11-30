@@ -36,6 +36,14 @@ The project's own rules: what a reviewer checks a change against, on top of the 
 
 What the checker looks at for a visible change, and how: the tools, the sizes or targets, the ports, and what to look for. "None: no visible output" if the project has none.
 
+`built_docs` lists the docs the build itself reads (a docs site's pages, a content folder), as globs like `never_fast` below. A documenter's edit to one sends the build through its checks again, as an edit to source does. It stays empty where docs are only read by people.
+
+```json
+{
+  "built_docs": []
+}
+```
+
 ## Exceptions to the rules
 
 Each loosens a rule in `AGENTS.md`{{#umbrella}} for this project only{{/umbrella}}, by a decision record{{#umbrella}} scoped to it{{/umbrella}}. Nothing else here does. One bullet each, linking its record, like `[0007]({{#umbrella}}../{{/umbrella}}decisions/0007-slug.md): what it loosens`; the checker fails a bullet that names no record.

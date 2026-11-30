@@ -51,6 +51,7 @@ Each file has one job. When two overlap they drift, so keep them apart:
 | the changelog | A one-line index pointing to specs and decisions |
 | `specs/BACKLOG.md` | Findings out of scope for the spec that found them |
 | `tools/slop_check.py` | The checker script: structure, numbering, the team's models, the fast lane's limits, the files a build changed, the files a documenter changed |
+| `tools/slop_guard.py` | The edit hook for Claude Code (written with `--harness claude-code`): refuses an edit to project files outside a worktree, once the user has it registered (step 6) |
 | `tools/slop.json` | What the scaffold wrote and with which options, so an upgrade can tell a file nobody touched from one the user edited |
 
 The workflow, in one line: plan, interview, spec, approval, build in a worktree, reviewer and checker on every build, the build committed once it passes, documenter, the docs committed on the spec's branch, merge when the user asks. The generated `team/coordinator.md` has it in full and `team/fast-lane.md` has the fast lane for small changes; with `AGENTS.md`, they are the authority once the setup exists.
@@ -88,7 +89,7 @@ python3 <skill folder>/scripts/scaffold.py umbrella <umbrella folder> --name "<N
 
 - `--model`: once per model, cheapest first. Without it, `fast` and `strong` get TODO ids.
 - `--role`: sets a role to a model's name, `session` or `pick`.
-- `--harness claude-code`: also writes `CLAUDE.md` and the named agents (step 4), so you don't write them by hand.
+- `--harness claude-code`: also writes `CLAUDE.md`, the named agents (step 4) and the edit hook's script (step 6), so you don't write them by hand. In an umbrella it allow-lists them in the `.gitignore` it writes.
 - Others: `--thresholds` (or `none`), `--fast-lines`, `--fast-files`.
 
 The script renders every template for the mode, copies the checker in, and prints what it wrote. Beyond that:
@@ -98,7 +99,8 @@ The script renders every template for the mode, copies the checker in, and print
 - Its one edit to an existing file is adding `.worktrees/` to a single repo's `.gitignore`.
 - It commits nothing and initializes no repo. Single mode needs the root of a git repo, so run `git init` first in a new folder.
 - It refuses a project folder named like one of the workflow's own (`team`, `specs`, `meta` and so on).
-- It records what it wrote, and the options you gave, in `tools/slop.json`, which a later upgrade reads.
+- It records what it wrote, and the options you gave, in `tools/slop.json`, which a later upgrade reads. A later run in the same folder (to add the harness's files, or another project) takes every option you don't give from that record, and says which, so pass only what is new.
+- It refuses a name, rule, model id or display name that would break the file it goes into (a `|`, a line break, `{{`).
 
 ### 3. Do the mode's own steps
 
@@ -117,13 +119,13 @@ Fit the setup to the harness you are running in, without changing what the templ
   - Give the reviewer, checker and researcher a read-only or sandboxed mode where the CLI has one (a second runner if need be).
   - If the harness has no subagent tool, every model needs a runner, the session's own included: the scaffold writes `subagent` for each, so change them all, and set any role on `session` to that model's name.
   - If the harness can't choose a model per dispatch at all, say so in the hand-over.
-- **Umbrella mode:** allow-list in `.gitignore` whatever this step put at the umbrella's root, and keep the harness's machine-local settings out.
+- **Umbrella mode:** allow-list in `.gitignore` whatever this step put at the umbrella's root, and keep the harness's machine-local settings out. The scaffold's `--harness claude-code` has done this in the `.gitignore` it wrote; one that already existed needs the lines added by hand.
 
 ### 5. Write each project file
 
 This step needs judgment, and it is what makes the setup useful. Read the project (its manifest, scripts, CI config, test config, README) and fill in its project file.
 
-Edit the generated file in place: replace each `…` and keep every heading, bold label and JSON block exactly as the template has it (`**Standard checks**`, `## Commands`, the `never_fast` block). The checker finds sections by them, and a file written from scratch loses them. An empty project has little to put in most sections; write "None yet: <what the first spec adds>" after the label, and leave a placeholder alone only where the section can't be written yet.
+Edit the generated file in place: replace each `…` and keep every heading, bold label and JSON block exactly as the template has it (`**Standard checks**`, `## Commands`, the `never_fast` block). The checker finds sections by them, and a file written from scratch loses them. An empty project has little to put in most sections; write "None yet: <what the first spec adds>" after the label, and leave a placeholder alone only where the section can't be written yet. "Exceptions to the rules" is the one section that takes a plain "None": the checker reads anything else there as an exception.
 
 - **Commands:** the real ones, from the scripts, as a table.
 - **Worktree setup:** what a fresh worktree needs before the checks can run: installing dependencies from the lockfile, generated files, env files to copy. Don't skip the install because things seem to work without it: Node, for one, resolves packages by walking up the folder tree, so a worktree inside the repo can silently use the main checkout's `node_modules`.
@@ -131,7 +133,7 @@ Edit the generated file in place: replace each `…` and keep every heading, bol
 - **Standard checks:** the ordered list every spec's acceptance copies: typecheck or lint, tests with thresholds, build, integration or browser tests. Only what exists today.
 - **Tests:** where each kind lives and the traps (environment flags, fixtures, things that are slow).
 - **Design rules:** the project's own. If you find yourself copying a rule from `AGENTS.md`, leave it out.
-- **Checking changes:** for visible output, the tools, sizes, ports and what to look for. For a library or service with none, write "None: no visible output", and the checker just runs the standard checks.
+- **Checking changes:** for visible output, the tools, sizes, ports and what to look for. For a library or service with none, write "None: no visible output", and the checker just runs the standard checks. Where the build reads the docs themselves (a docs site, a content folder that becomes pages), list those paths in the `built_docs` block, so a documenter's edit to one is checked like an edit to source.
 - **Exceptions:** "None" until a decision record says otherwise. If the project already breaks a rule on purpose (lower coverage on generated code, say), write the record now (it becomes 0001) and list it as a bullet that links the record; the checker fails one that names none. Don't quietly weaken the rule to fit.
 - **Fast lane:** the never-fast paths, as globs in the `never_fast` list (a folder ends in `/`): dependency manifests and lockfiles, CI and hook config, test and coverage config, and whatever is risky in this project (auth, migrations, payments, deploy). A project with no code yet has no paths to name, but it will: propose the ones its stack implies (a webhook handler, the storage layer, deploy config) and ask the user to confirm them, once the fast lane has been explained as step 1 says. Leave it unfilled only if the user wants the fast lane off, and say that this is what it means.
 - **Deploy:** where it stands. Agents never deploy or add secrets without asking.
@@ -145,13 +147,28 @@ If the user gave rules after the scaffold, replace the `TODO(slop)` bullet under
 Offer enforcement, once, and default to no: the loop's two core rules (nothing loosens a rule without a decision record; nothing reaches a project's branch except by a merge the user asked for) otherwise hold only because the coordinator obeys them. Show what each option would add and write it only if the user says yes:
 
 - **CI:** a job in the project's own CI that runs the checker the scaffold copied in (the command it printed: the structure check) on every push and pull request, so a hand-edited rule, a duplicate spec number or a stray file fails where nobody has to remember to look. `--fast`, `--owned` and `--docs` need a worktree, so they stay with the coordinator.
-- **Claude Code hook** (only there): a `PreToolUse` hook on `Edit`, `Write` and `NotebookEdit` in the project's `.claude/settings.json` that refuses a path in the main checkout where only a worktree should change: in single mode anything outside `.worktrees/` and `workflow/`, in umbrella mode anything inside a project's folder outside its `.worktrees/`. It stops the session editing project code in place; it doesn't see what a shell command writes.
+- **Claude Code hook** (only there): a `PreToolUse` hook that refuses an edit to a file only a worktree should change: in single mode anything in the repo outside `.worktrees/` and `workflow/`, in umbrella mode anything inside a project's own folder (its worktrees are under the umbrella's `.worktrees/<project>/`). It stops the session editing project code in place; it doesn't see what a shell command writes. Don't write the hook yourself: the scaffold's `--harness claude-code` put the script at `tools/slop_guard.py` (under `workflow/` in single mode), and it does nothing until this entry is in the setup's `.claude/settings.json`, merged into whatever is there:
 
-Either is a rule change to the project, so in single mode it goes through a `meta/<slug>` branch like any workflow change.
+  ```json
+  {
+    "hooks": {
+      "PreToolUse": [
+        {
+          "matcher": "Edit|Write|NotebookEdit",
+          "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/workflow/tools/slop_guard.py\"" }]
+        }
+      ]
+    }
+  }
+  ```
+
+  (`tools/slop_guard.py` in an umbrella.) In single mode the hook also refuses `.claude/settings.json` itself and everything else at the repo's root, so register it last, after step 7, and tell the user that from then on those files change through a `meta/` branch or by their own hand.
+
+During this first setup both are simply part of what the setup writes. Added to a setup that is already committed, either is a change to the workflow, so in single mode it goes through a `meta/<slug>` branch ("Changes to the workflow" in the generated `team/coordinator.md`).
 
 ### 7. Offer a permissions allowlist
 
-The agents run git and the project's checks through the shell, in worktrees, so an unprepared setup means a stream of permission prompts in harnesses that ask. If yours does, offer to allow, in the harness's project-level settings: `git worktree` and the other git commands the workflow runs, the checker, any runner commands, and the project's worktree setup and standard checks. Show the list and add only what the user approves; never anything that deploys, pushes or deletes. In umbrella mode the settings file sits at the umbrella's root, so allow-list it in `.gitignore` as step 4 says.
+The agents run git and the project's checks through the shell, in worktrees, so an unprepared setup means a stream of permission prompts in harnesses that ask. If yours does, offer to allow, in the harness's project-level settings: `git worktree` and the other git commands the workflow runs, the checker, any runner commands, and the project's worktree setup and standard checks. Show the list and add only what the user approves; never anything that deploys, pushes or deletes. In umbrella mode the settings file sits at the umbrella's root, so allow-list it in `.gitignore` as step 4 says. If the user took the edit hook in step 6, register it now, once this file is written.
 
 ### 8. Check
 
@@ -177,7 +194,7 @@ Leave out what is only a tidy-up, and anything you have already finished or chec
 
 ## Changing the team's models
 
-Edit `team/README.md`: a model under "Models" (with a runner if the harness can't start it), a role's model under "Roles", or a rule under "Picking a model"; then any model step 4 pinned in named-agent files. The checker reports a role on an undefined model and a model on an undefined runner. In single mode this goes through a `meta/<slug>` branch like any workflow change.
+Edit `team/README.md`: a model under "Models" (with a runner if the harness can't start it), a role's model under "Roles", or a rule under "Picking a model"; then any model step 4 pinned in named-agent files. The checker reports a role on an undefined model and a model on an undefined runner. In single mode this goes through a `meta/<slug>` branch, the way "Changes to the workflow" in `workflow/team/coordinator.md` gives it.
 
 ## Checking, upgrading or adopting
 
@@ -200,5 +217,5 @@ A single repo that gains siblings sharing its rules moves to an umbrella; an umb
 
 Do it with the user, as a commit they ask for, once `git worktree list` shows no open worktrees and every open spec is merged or dropped.
 
-- **single:** delete `workflow/` (the checker and `tools/slop.json` go with it), the `.worktrees/` line in `.gitignore`, and what step 4 and step 7 added (pointer lines, named-agent files, permission entries), and the workflow's sections of `AGENTS.md` (keep whatever the user wrote themselves). The repo's history keeps the record.
-- **umbrella:** the project repos hold none of the workflow, so nothing changes in them. Move the project folders out if the user wants, and archive the umbrella repo rather than deleting it: its history is the record.
+- **single:** delete `workflow/` (the checker and `tools/slop.json` go with it), the `.worktrees/` line in `.gitignore`, what step 4 and step 7 added (pointer lines, named-agent files, permission entries), what step 6 added (the CI job that runs the checker, and the edit hook's entry in `.claude/settings.json`: left in, the job fails on every push and the hook refuses every edit in the repo), and the workflow's sections of `AGENTS.md` (keep whatever the user wrote themselves). The repo's history keeps the record.
+- **umbrella:** the project repos hold none of the workflow, so nothing changes in them. Move the project folders out if the user wants, and archive the umbrella repo rather than deleting it: its history is the record. If the user goes on starting sessions in that folder, take the edit hook's entry out of its `.claude/settings.json` first, or it keeps refusing edits to the projects.

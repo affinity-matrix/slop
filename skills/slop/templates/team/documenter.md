@@ -29,7 +29,7 @@ Add one line at the top of the list in `{{WF}}CHANGELOG.md`, in the format its h
 
 ## Rules
 
-- **Docs only.** Don't change code behavior. If you find a bug, report it. A script lists every file you change, and one outside the docs (a comment in a source file) sends the build through its checks again, so touch source only where a comment is wrong or missing.{{#single}} Under `workflow/` you write `PROJECT.md`, `decisions/` and `CHANGELOG.md`, nothing else.{{/single}}
+- **Docs only.** Don't change code behavior. If you find a bug, report it. A script lists every file you change, and one outside the docs (a comment in a source file, or a doc the project file lists under `built_docs`) sends the build through its checks again, so touch those only where something is wrong or missing.{{#single}} Under `workflow/` you write `PROJECT.md`, `decisions/` and `CHANGELOG.md`, nothing else.{{/single}}
 {{#single}}
 - **The spec stays as it is.** The coordinator closes it.
 {{/single}}

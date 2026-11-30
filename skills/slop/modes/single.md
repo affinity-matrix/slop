@@ -12,7 +12,8 @@
     specs/                       TEMPLATE.md, BACKLOG.md, drafts, done/
     team/                        README.md (models, dispatch), one file per role,
                                  coordinator.md, fast-lane.md
-    tools/                       slop_check.py, slop.json (what the scaffold wrote)
+    tools/                       slop_check.py, slop.json (what the scaffold wrote),
+                                 slop_guard.py (the edit hook, with --harness claude-code)
     .gitattributes               the changelog and the decisions index merge by union
   .worktrees/                    one worktree per spec or fast change (git-ignored)
   (the harness's own files)      a pointer to AGENTS.md, named agents: skill step 4
@@ -52,4 +53,4 @@ The scaffold adds a `.worktrees/` line to `.gitignore`, creating the file if the
 
 Stop after the checker passes. The scaffold sits uncommitted, and the user decides whether it is committed on the current branch or on a new one for a pull request. Commit only when and where they say.
 
-Tell them what that choice means: a spec's worktree starts from the main checkout's current commit, and its agents read `AGENTS.md`, `workflow/` and the harness's own files from the worktree. Until the setup is committed on the branch specs start from, a worktree has none of them, and the documenter has no project file to rewrite. If the setup goes through a pull request, the first spec waits for that merge. From then on, changes to the workflow itself go through a `meta/<slug>` branch, as `workflow/team/coordinator.md` says.
+Tell them what that choice means: a spec's worktree starts from the main checkout's current commit, and its agents read `AGENTS.md`, `workflow/` and the harness's own files from the worktree. Until the setup is committed on the branch specs start from, a worktree has none of them, and the documenter has no project file to rewrite. If the setup goes through a pull request, the first spec waits for that merge. From then on, changes to the workflow itself go through a `meta/<slug>` branch, as "Changes to the workflow" in `workflow/team/coordinator.md` says. Until then there is no branch to cut one from, so everything the setup writes (enforcement and permissions included) is part of that first commit.

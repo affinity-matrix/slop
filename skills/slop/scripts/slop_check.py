@@ -30,7 +30,11 @@ against the limits in team/fast-lane.md and the project file's never-fast paths
 touches must be under the 'owned' paths in the spec's Contract, as the spec was committed.
 
 --docs checks the documenter's pass instead: what the worktree changes on top of the
-committed build. A file outside the docs means the standard checks run again.
+committed build. A file outside the docs, or a doc the project file lists under
+'built_docs' because the build reads it, means the standard checks run again.
+
+A review round that comes after the docs are committed (a pull request's comments)
+is measured from the last commit: --owned <worktree> --base HEAD.
 
 --next prints the next free spec and decision numbers.
 
@@ -366,16 +370,26 @@ def cited_exceptions(text):
     return {n for _, nums in exception_items(text) for n in nums}
 
 
-def never_fast(text):
-    """The globs a project file lists as never fast, as (globs, problems); no globs means no fast lane there."""
-    if not re.search(r"^```json", section(text, "## Fast lane") or "", re.M):
+def glob_list(text, heading, key, what):
+    """A list of globs a project file keeps in a section's ```json block, as (globs, problems); a section without the block lists none."""
+    if not re.search(r"^```json", section(text, heading) or "", re.M):
         return [], []
-    c, problems = json_block(text, "## Fast lane", "the fast-lane block")
+    c, problems = json_block(text, heading, what)
     if c is not None:
-        problems = key_problems(c, {"never_fast"}, "the fast-lane block")
-        if not problems and not (isinstance(c["never_fast"], list) and all(isinstance(g, str) and g.strip() for g in c["never_fast"])):
-            problems = ["the fast-lane block's 'never_fast' must be a list of globs"]
-    return ([] if problems else c["never_fast"]), problems
+        problems = key_problems(c, {key}, what)
+        if not problems and not (isinstance(c[key], list) and all(isinstance(g, str) and g.strip() for g in c[key])):
+            problems = [f"{what}'s '{key}' must be a list of globs"]
+    return ([] if problems else c[key]), problems
+
+
+def never_fast(text):
+    """The globs a project file lists as never fast; no globs means no fast lane there."""
+    return glob_list(text, "## Fast lane", "never_fast", "the fast-lane block")
+
+
+def built_docs(text):
+    """The globs a project file lists as docs the build reads (a docs site's pages, a content folder): source, to --docs."""
+    return glob_list(text, "## Checking changes", "built_docs", "the built-docs block")
 
 
 def check_project_file(L, label, path, decisions):
@@ -393,12 +407,16 @@ def check_project_file(L, label, path, decisions):
         err(f"{rel}: {problem}")
     if not globs and not problems:
         warn(f"{rel}: no never-fast paths, so the fast lane is off here")
+    for problem in built_docs(text)[1]:
+        err(f"{rel}: {problem}")
     code = L.root if L.mode == "single" else L.root / label
     for g in globs:
         if not g.endswith("/") and not re.search(r"[*?\[]", g) and (code / g).is_dir():
             warn(f"{rel}: never-fast path '{g}' is a folder; write '{g}/', or it covers nothing inside it")
     for item, nums in exception_items(text):
-        if not nums:
+        if not nums and re.match(r"none\b", item, re.I):
+            err(f"{rel}: exception without a decision record: {item[:80]} (write a plain '- None.' while there are none)")
+        elif not nums:
             err(f"{rel}: exception without a decision record: {item[:80]}")
         for n in nums:
             if n not in decisions:
@@ -538,9 +556,12 @@ def check_leaks(L, projects):
         needles = [(re.compile(rf"(?<![\w<./-]){re.escape(folder)}/"), f"'{folder}/'", False)]
         project_text = read(L.root / "projects" / f"{folder}.md")
         for cmd in standard_commands(project_text):
+            # a doc's name isn't a command, and the team's own files run git: neither is one project's tooling
+            if cmd.split()[:1] == ["git"] or (" " not in cmd and cmd.lower().endswith(DOCS)):
+                continue
             # a one-word command ('make', 'just') is an English word too, so it only counts written as code
             needles.append((re.compile(rf"(?<![\w-]){re.escape(cmd)}(?![\w-])"), f"'{cmd}'", re.fullmatch(r"[A-Za-z]+", cmd) is not None))
-        own = {"slop_check.py"}
+        own = {"slop_check.py", "slop_guard.py"}
         for tool in sorted(set(re.findall(r"tools/([\w.-]+\.\w+)", project_text)) - own):
             needles.append((re.compile(rf"tools/{re.escape(tool)}"), f"tool 'tools/{tool}'", False))
         for path in shared:
@@ -784,8 +805,10 @@ def owns(path, name):
 
 
 def fixed_part(text):
-    """A spec without the Status, Branch and Verified lines, which the coordinator keeps current after approval."""
-    return re.sub(r"^- \*\*(?:Status|Branch|Verified):\*\*.*\n", "", text, flags=re.M)
+    """A spec without what the coordinator adds after approval: the Status, Branch and Verified lines, and the
+    banner a closed spec gets under its title. Blank lines don't count, so the banner's spacing doesn't either."""
+    text = re.sub(r"^(?:- \*\*(?:Status|Branch|Verified):\*\*|> \*\*Frozen record\.\*\*).*\n", "", text, flags=re.M)
+    return re.sub(r"\n{2,}", "\n", text)
 
 
 def committed_spec(L, repo, spec):
@@ -806,11 +829,15 @@ def open_spec(L, wt, worktree, flag):
     if not num:
         return err(f"{flag}: {worktree} isn't a spec's worktree (NNNN-slug)")
     repo, specs = (L.root, "specs") if L.mode == "umbrella" else (wt, "workflow/specs")
-    found = sorted((repo / specs).glob(f"{num.group(0)}*.md"))
+    found, spec = sorted((repo / specs).glob(f"{num.group(0)}*.md")), None
+    if not found and L.mode == "single":  # closed on its branch: the docs are committed, and a review round may still follow
+        found = sorted((repo / specs / "done").glob(f"{num.group(0)}*.md"))
+        spec = found and f"{specs}/done/{found[0].name}"
     if not found:
         return err(f"{flag}: no spec {num.group(0)[:4]} in {repo / specs}")
-    spec = f"{specs}/{found[0].name}"
-    current, committed = read(repo / spec), committed_spec(L, repo, spec)
+    first = f"{specs}/{found[0].name}"  # where it was approved, whatever became of it since
+    spec = spec or first
+    current, committed = read(repo / spec), committed_spec(L, repo, first)
     if not committed:
         warn(f"{flag}: {spec} isn't committed, so its working copy's Contract is used as it stands")
         committed = current
@@ -834,6 +861,10 @@ def check_owned(L, worktree, base):
     if L.mode == "umbrella" and c["project"] != wt.parent.name:
         err(f"--owned: {spec} is for project '{c['project']}', but {worktree} is under .worktrees/{wt.parent.name}/")
     paths = c["owned"]
+    status = re.search(r"^- \*\*Status:\*\* *(\w+)", read((L.root if L.mode == "umbrella" else wt) / spec), re.M)
+    if not base and ("/done/" in spec or (status and status.group(1) == "ready")):
+        return err(f"--owned: {spec} has its docs committed on top of the build, which it doesn't own; "
+                   "for a review round after that, pass --base HEAD to measure what changed since the last commit")
     base = resolve_base(wt, worktree, base, "--owned", branch_spec(L, wt))
     if not base:
         return
@@ -853,8 +884,10 @@ def check_docs(L, worktree):
     """Check the documenter's pass: what the worktree changes on top of the committed build.
 
     The build was reviewed and checked before it was committed; this is what nobody has looked at since.
-    A doc can't break a check, so docs pass; anything else (a comment in a source file) is listed, and
-    the standard checks run again. The workflow's own machinery isn't the documenter's to change.
+    A doc can't break a check, so docs pass; anything else (a comment in a source file, or a doc the project
+    file lists under 'built_docs' because the build reads it) is listed, and the standard checks run again.
+    That list is read from the root, like the fast lane's, so the pass can't shorten it for itself.
+    The workflow's own machinery isn't the documenter's to change.
     """
     wt = locate(L, worktree, "--docs")
     found = wt and open_spec(L, wt, worktree, "--docs")
@@ -870,11 +903,14 @@ def check_docs(L, worktree):
         return err(f"--docs: git can't diff {worktree} against HEAD")
     changed.pop(spec, None)
     record = ("workflow/PROJECT.md", "workflow/CHANGELOG.md", "workflow/decisions/")
+    project_file = L.root / "projects" / f"{wt.parent.name}.md" if L.mode == "umbrella" else L.wf / "PROJECT.md"
+    site = built_docs(read(project_file))[0]
     source = []
     for name in sorted(changed):
-        if L.mode == "single" and name.startswith("workflow/") and not name.startswith(record):
-            err(f"--docs: {name} is part of the workflow itself; the documenter doesn't change it")
-        elif not name.lower().endswith(DOCS):
+        if L.mode == "single" and name.startswith("workflow/"):
+            if not name.startswith(record):
+                err(f"--docs: {name} is part of the workflow itself; the documenter doesn't change it")
+        elif not name.lower().endswith(DOCS) or any(matches(name, g) for g in site):
             source.append(name)
     if source:
         warn(f"--docs: {len(source)} file(s) outside the docs changed ({', '.join(source)}); "

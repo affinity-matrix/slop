@@ -47,7 +47,7 @@ The coordinator runs it from the session's folder with `{model}`, `{worktree}` a
 
 ## Dispatching
 
-Every role starts fresh, with a context of its own, never as the coordinator playing it: an independent review is the point. The brief names the role and its file in `{{WF}}team/`, the worktree, the spec's path or the fast-lane request, and anything the role's file asks to be given. Where the harness has named-agent files for these roles, dispatch through them; they point here, and the role's file stays the one source of its instructions.
+Every role starts fresh, with a context of its own, never as the coordinator playing it: an independent review is the point. The brief names the role and its file in `{{WF}}team/`, the worktree by its absolute path (so a command that takes it works from wherever the agent runs it), the spec's path or the fast-lane request, and anything the role's file asks to be given. Where the harness has named-agent files for these roles, dispatch through them; they point here, and the role's file stays the one source of its instructions.
 
 If the harness can't run a role on the model this file names, the coordinator says so in its report instead of quietly running another.
 
@@ -60,7 +60,7 @@ What all five share; each role's file adds its own, and says so where it differs
 - **Where you are:** the session started in the umbrella, the folder holding `AGENTS.md`; each project is a subfolder with its own git repo, and paths are relative to the umbrella. Work only in the worktree you are given (`.worktrees/<project>/…`), never in the project's own folder: where the spec says `<project>/path`, that path inside the worktree.
 {{/umbrella}}
 {{#single}}
-- **Where you are:** everything you read and change is inside the worktree you are given (a folder under `.worktrees/`), and paths are relative to it. Never touch the main checkout or another worktree. The checker commands in your role's file work from the worktree or from the repo's root.
+- **Where you are:** everything you read and change is inside the worktree you are given (a folder under `.worktrees/`), and paths are relative to it. Never touch the main checkout or another worktree. The commands in your role's file work from the worktree or from the repo's root, given the worktree's absolute path where they take `<worktree>`.
 {{/single}}
 - **A fresh worktree** needs the project file's worktree setup before any check can run.
 - **No git state changes:** no commit, push, stash, checkout, reset or anything else that changes git state. The coordinator commits.
