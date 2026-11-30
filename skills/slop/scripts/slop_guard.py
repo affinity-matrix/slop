@@ -5,8 +5,7 @@
 
 Registered on Edit, Write and NotebookEdit in the setup's .claude/settings.json:
 
-  python3 "$CLAUDE_PROJECT_DIR/workflow/tools/slop_guard.py"     (single repo)
-  python3 "$CLAUDE_PROJECT_DIR/tools/slop_guard.py"              (umbrella)
+  python3 "$CLAUDE_PROJECT_DIR/workflow/tools/slop_guard.py"
 
 It reads the tool call as JSON on stdin and exits 2, with the reason on stderr,
 when the file is one that should change only in a worktree:
@@ -21,6 +20,7 @@ what a shell command writes.
 """
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -39,8 +39,19 @@ def refusal(root, single, path):
                 "meta/ branch's worktree: see workflow/team/coordinator.md.")
     if not single and len(parts) > 1 and (root / parts[0] / ".git").exists():
         return (f"{'/'.join(parts)} is in the project's own folder. Project files change only in a spec's or a fast "
-                f"change's worktree under .worktrees/{parts[0]}/: see team/coordinator.md.")
+                f"change's worktree under .worktrees/{parts[0]}/: see workflow/team/coordinator.md.")
     return None
+
+
+def mode(root):
+    """As slop_check.py tells them apart: AGENTS.md's version line, else the layout."""
+    try:
+        m = re.search(r"slop template v\d+ \((umbrella|single)\)", (root / "AGENTS.md").read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        m = None
+    if m:
+        return m.group(1)
+    return "umbrella" if (root / "workflow" / "projects").is_dir() and not (root / "workflow" / "PROJECT.md").exists() else "single"
 
 
 def main():
@@ -53,10 +64,8 @@ def main():
         return 0
     if not isinstance(target, str) or not target:
         return 0
-    tools = Path(__file__).resolve().parent
-    # single mode keeps this file in <repo>/workflow/tools/; an umbrella in <umbrella>/tools/, beside its AGENTS.md
-    single = tools.parent.name == "workflow" and not (tools.parent / "AGENTS.md").exists()
-    root = tools.parent.parent if single else tools.parent
+    root = Path(__file__).resolve().parent.parent.parent  # this file is <root>/workflow/tools/slop_guard.py in both modes
+    single = mode(root) != "umbrella"
     path = Path(os.path.realpath(os.path.join(str(cwd), os.path.expanduser(target))))
     reason = refusal(root, single, path)
     if reason:

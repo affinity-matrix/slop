@@ -3,12 +3,7 @@
 /*
 !/.gitignore
 !/AGENTS.md
-!/CHANGELOG.md
-!/projects/
-!/decisions/
-!/specs/
-!/team/
-!/tools/
+!/workflow/
 # A harness's own files (a pointer to AGENTS.md, named agents, shared settings)
 # go below as !/<name>, with its machine-local settings ignored after them.
 {{HARNESS_FILES}}.DS_Store

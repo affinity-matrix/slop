@@ -3,8 +3,7 @@
 # Copyright (c) 2026 affinity-matrix
 """Check a slop workflow for broken structure, in either mode.
 
-  python3 tools/slop_check.py . [--repos]                         (umbrella)
-  python3 workflow/tools/slop_check.py .                          (single repo)
+  python3 workflow/tools/slop_check.py . [--repos]              (--repos: umbrella only)
   python3 <path>/slop_check.py . --fast <worktree>                (either)
   python3 <path>/slop_check.py . --owned <worktree>               (either)
   python3 <path>/slop_check.py . --docs <worktree>                (either)
@@ -23,7 +22,7 @@ also uses, a setup made from older templates). Exit status 1 if there is any ERR
 of the umbrella, for umbrellas that keep their repos clean.
 
 --fast measures one finished fast-lane change instead: the worktree's diff
-against the limits in team/fast-lane.md and the project file's never-fast paths
+against the limits in workflow/team/fast-lane.md and the project file's never-fast paths
 (single mode also refuses AGENTS.md and workflow/, the workflow's own files).
 
 --owned checks one spec's build instead: every file the worktree's diff
@@ -55,7 +54,7 @@ VERSION = "1"  # the template version; bump it when existing setups should be up
 ROLES = ["builder", "reviewer", "checker", "researcher", "documenter"]
 TEAM_FILES = ["coordinator", "fast-lane"]  # team files that aren't a role: the coordinator's procedure and the fast lane's conditions
 RUNNING = {"building", "review", "docs", "ready"}  # spec statuses that hold a worktree; `ready` waits for its merge
-CLOSED = {"done", "dropped"}  # spec statuses that live in specs/done/
+CLOSED = {"done", "dropped"}  # spec statuses that live in workflow/specs/done/
 CONTRACT = ["owned", "depends_on", "exceptions"]  # a spec's Contract fields; the umbrella adds "project"
 STATUSES = {"draft", "approved"} | RUNNING | CLOSED  # a spec's Status
 ROLE_MODELS = {"session", "pick"}  # what a role's Model cell may say besides a model's name
@@ -65,7 +64,7 @@ EXCEPTIONS = r"## Exceptions to the rules"
 STANDARD_CHECKS = r"\*\*Standard checks:?\*\*"  # the colon inside the bold is the likeliest slip
 UNFILLED_CHECKS = "every spec's acceptance includes them): …"
 UNFILLED_COMMANDS = "| `…` | … |"
-UMBRELLA_ALLOW = [".gitignore", "AGENTS.md", "CHANGELOG.md", "projects/", "decisions/", "specs/", "team/"]
+UMBRELLA_ALLOW = [".gitignore", "AGENTS.md", "workflow/"]
 # How an exception names its decision record: in words, as a link's target, or as a link's text.
 CITES = r"(?:[Dd]ecisions?(?: records?)?|[Rr]ecords?) #?(\d{4})\b|(?:^|[/(])(\d{4})-[\w.-]*\.md|\[(\d{4})\]"
 
@@ -130,12 +129,12 @@ def key_problems(c, keys, what):
 
 
 class Layout:
-    """Where things live in each mode."""
+    """Where things live in each mode: the workflow's files under workflow/ in both, AGENTS.md at the root."""
 
     def __init__(self, root, mode):
         self.root, self.mode = root, mode
-        self.prefix = "workflow/" if mode == "single" else ""
-        self.wf = root / "workflow" if mode == "single" else root
+        self.prefix = "workflow/"
+        self.wf = root / "workflow"
 
     def checkouts(self):
         """Folders that can hold specs and decisions: the root, plus every worktree in single mode."""
@@ -149,7 +148,7 @@ class Layout:
         if self.mode == "single":
             path = self.wf / "PROJECT.md"
             return {"PROJECT": path} if path.exists() else {}
-        return {p.stem: p for p in sorted((self.root / "projects").glob("*.md")) if p.stem != "TEMPLATE"}
+        return {p.stem: p for p in sorted((self.wf / "projects").glob("*.md")) if p.stem != "TEMPLATE"}
 
     def rel(self, path):
         return path.relative_to(self.root)
@@ -161,7 +160,7 @@ def detect_mode(root):
         return m.group(1)
     if (root / "workflow" / "PROJECT.md").exists():
         return "single"
-    if (root / "projects").is_dir():
+    if (root / "workflow" / "projects").is_dir():
         return "umbrella"
     return None
 
@@ -180,7 +179,7 @@ def check_required(L):
                 f"{L.prefix}specs/TEMPLATE.md", f"{L.prefix}specs/BACKLOG.md", f"{L.prefix}specs/done",
                 f"{L.prefix}team/README.md"]
     required += [f"{L.prefix}team/{r}.md" for r in TEAM_FILES + ROLES]
-    required += [".gitignore", "projects/TEMPLATE.md"] if L.mode == "umbrella" else ["workflow/PROJECT.md"]
+    required += [".gitignore", "workflow/projects/TEMPLATE.md"] if L.mode == "umbrella" else ["workflow/PROJECT.md"]
     for rel in required:
         if not (L.root / rel).exists():
             err(f"missing {rel}")
@@ -229,7 +228,7 @@ def check_team(L):
 
 
 def fast_limits(text):
-    """The fast lane's limits from team/fast-lane.md, as ((lines, files), problems)."""
+    """The fast lane's limits from workflow/team/fast-lane.md, as ((lines, files), problems)."""
     c, problems = json_block(text, "## Limits", "the limits block")
     if c is not None:
         problems = key_problems(c, {"max_lines", "max_files"}, "the limits block")
@@ -258,7 +257,7 @@ def check_gitignore(L, projects):
         return
     if "/*" not in lines:
         err(".gitignore: no '/*' line, so it isn't an allow-list and project folders aren't ignored by default")
-    for entry in UMBRELLA_ALLOW + (["tools/"] if (L.root / "tools").exists() else []):
+    for entry in UMBRELLA_ALLOW:
         if f"!/{entry}" not in lines:
             err(f".gitignore: '!/{entry}' missing, so {entry} isn't tracked")
     for folder in projects:
@@ -335,7 +334,7 @@ def check_decisions(L):
         m = re.search(r"^- \*\*Scope:\*\* *(.+)$", read(path), re.M)
         scopes[path.name[:4]] = m.group(1).strip() if m else None
         if L.mode == "umbrella" and not m:
-            err(f"decisions/{path.name}: no Scope line")
+            err(f"{L.prefix}decisions/{path.name}: no Scope line")
         if path.name not in linked:
             err(f"{L.prefix}decisions/README.md: index doesn't list {path.name}")
     for name in sorted(linked):
@@ -430,17 +429,17 @@ def check_projects(L, projects, decisions):
     if L.mode == "umbrella":
         for folder in projects:
             if folder not in files:
-                err(f"projects/{folder}.md missing for {folder}/ in AGENTS.md's Layout table")
+                err(f"{L.prefix}projects/{folder}.md missing for {folder}/ in AGENTS.md's Layout table")
             if not (L.root / folder).is_dir():
                 warn(f"{folder}/ is in the Layout table but not on disk (not cloned yet?)")
         for stem in sorted(set(files) - set(projects)):
-            warn(f"projects/{stem}.md has no row in AGENTS.md's Layout table")
+            warn(f"{L.prefix}projects/{stem}.md has no row in AGENTS.md's Layout table")
     for label, path in files.items():
         check_project_file(L, label, path, decisions)
 
 
 def check_specs(L):
-    """Numbers used once across specs/ and specs/done/ (open branches included); done specs carry the banner."""
+    """Numbers used once across workflow/specs/ and workflow/specs/done/ (open branches included); done specs carry the banner."""
     check_numbers(L, "specs: number", ["specs", "specs/done"], "[0-9]*.md")
     unbannered = set()
     for base in L.checkouts():
@@ -494,7 +493,7 @@ def check_contracts(L, projects):
             elif status in RUNNING and state[dep] not in ("done", "ready"):
                 err(f"{rel}: is {status}, but the spec it depends on, {dep}, is {state[dep] or 'without a status'}, not done")
         if L.mode == "umbrella":
-            decisions, project_file = L.root / "decisions", L.root / "projects" / f"{project}.md"
+            decisions, project_file = L.wf / "decisions", L.wf / "projects" / f"{project}.md"
         else:
             decisions, project_file = base / "decisions", base / "PROJECT.md"
         listed = cited_exceptions(read(project_file))
@@ -521,7 +520,7 @@ def check_worktrees(L, state, running):
         if L.mode == "single" and base == L.wf:
             warn(f"{L.prefix}specs/{name}.md: is {status}, but sits in the main checkout; a running spec lives in its worktree")
         elif L.mode == "umbrella" and project != "meta" and not (home / str(project) / name).is_dir():
-            warn(f"specs/{name}.md: is {status}, but has no worktree at .worktrees/{project}/{name}")
+            warn(f"{L.prefix}specs/{name}.md: is {status}, but has no worktree at .worktrees/{project}/{name}")
     for wt in sorted(home.glob("[0-9][0-9][0-9][0-9]-*" if L.mode == "single" else "*/[0-9][0-9][0-9][0-9]-*")):
         closed_here = L.mode == "umbrella" or list((L.wf / "specs/done").glob(f"{wt.name[:4]}-*.md"))
         if wt.is_dir() and state.get(wt.name[:4]) in CLOSED and closed_here:
@@ -549,12 +548,12 @@ def code_spans(text):
 
 def check_leaks(L, projects):
     """Umbrella: shared files must not name one project's folder, commands or tools."""
-    shared = [L.root / "specs/TEMPLATE.md", L.root / "decisions/README.md", L.root / "projects/TEMPLATE.md"]
-    shared += sorted((L.root / "team").glob("*.md"))
+    shared = [L.wf / "specs/TEMPLATE.md", L.wf / "decisions/README.md", L.wf / "projects/TEMPLATE.md"]
+    shared += sorted((L.wf / "team").glob("*.md"))
     for folder in projects:
         # (pattern, label, only where written as code)
         needles = [(re.compile(rf"(?<![\w<./-]){re.escape(folder)}/"), f"'{folder}/'", False)]
-        project_text = read(L.root / "projects" / f"{folder}.md")
+        project_text = read(L.wf / "projects" / f"{folder}.md")
         for cmd in standard_commands(project_text):
             # a doc's name isn't a command, and the team's own files run git: neither is one project's tooling
             if cmd.split()[:1] == ["git"] or (" " not in cmd and cmd.lower().endswith(DOCS)):
@@ -575,7 +574,7 @@ def check_leaks(L, projects):
 
 def check_leftovers(L):
     meta = [L.root / "AGENTS.md"] + sorted(L.wf.glob("*.md")) + sorted((L.wf / "decisions").glob("*.md"))
-    meta += sorted((L.root / "projects").glob("*.md")) if L.mode == "umbrella" else []
+    meta += sorted((L.wf / "projects").glob("*.md")) if L.mode == "umbrella" else []
     meta += sorted((L.wf / "team").glob("*.md")) + [L.wf / "specs/TEMPLATE.md"]
     for path in dict.fromkeys(meta):
         text = read(path)
@@ -731,7 +730,7 @@ def check_fast(L, worktree, base):
     if not wt:
         return
     if L.mode == "umbrella":
-        project_file, ignore = L.root / "projects" / f"{wt.parent.name}.md", set()
+        project_file, ignore = L.wf / "projects" / f"{wt.parent.name}.md", set()
     else:
         project_file, ignore = L.wf / "PROJECT.md", {"workflow/CHANGELOG.md"}
     limits, problems = fast_limits(read(L.wf / "team/fast-lane.md"))
@@ -828,7 +827,7 @@ def open_spec(L, wt, worktree, flag):
     num = re.match(r"\d{4}-", wt.name)
     if not num:
         return err(f"{flag}: {worktree} isn't a spec's worktree (NNNN-slug)")
-    repo, specs = (L.root, "specs") if L.mode == "umbrella" else (wt, "workflow/specs")
+    repo, specs = (L.root if L.mode == "umbrella" else wt), "workflow/specs"
     found, spec = sorted((repo / specs).glob(f"{num.group(0)}*.md")), None
     if not found and L.mode == "single":  # closed on its branch: the docs are committed, and a review round may still follow
         found = sorted((repo / specs / "done").glob(f"{num.group(0)}*.md"))
@@ -903,7 +902,7 @@ def check_docs(L, worktree):
         return err(f"--docs: git can't diff {worktree} against HEAD")
     changed.pop(spec, None)
     record = ("workflow/PROJECT.md", "workflow/CHANGELOG.md", "workflow/decisions/")
-    project_file = L.root / "projects" / f"{wt.parent.name}.md" if L.mode == "umbrella" else L.wf / "PROJECT.md"
+    project_file = L.wf / "projects" / f"{wt.parent.name}.md" if L.mode == "umbrella" else L.wf / "PROJECT.md"
     site = built_docs(read(project_file))[0]
     source = []
     for name in sorted(changed):
@@ -948,7 +947,7 @@ def main():
 
     mode = args.mode or detect_mode(root)
     if mode is None:
-        print(f"ERROR can't tell which mode {root} is in: no version line in AGENTS.md, no workflow/PROJECT.md, no projects/. Pass --mode.")
+        print(f"ERROR can't tell which mode {root} is in: no version line in AGENTS.md, no workflow/PROJECT.md, no workflow/projects/. Pass --mode.")
         return 1
     L = Layout(root, mode)
 

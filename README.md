@@ -68,7 +68,7 @@ It asks what it can't infer (your rules, coverage thresholds, which models run w
 There are two modes, and it works out which one fits:
 
 - **single:** inside one git repo. The workflow's files live under `workflow/` and travel with each spec's branch.
-- **umbrella:** over several separate repos that share rules. The workflow lives in a folder of its own, which is its own repo and ignores the projects.
+- **umbrella:** over several separate repos that share rules. The workflow lives in a folder of its own, which is its own repo and ignores the projects. Its files sit under `workflow/` there too, so the projects are the only other folders beside `AGENTS.md`.
 
 ## After setup
 
@@ -77,7 +77,7 @@ The skill only installs the workflow. After that, everything the agents need is 
 What setup writes is a starting point, and it's meant to be changed:
 
 - **Rules and roles:** add a rule, give a role extra context about your project, or adjust a step that doesn't suit how you work. Keep the headings and the small JSON blocks, since the checker finds its settings by them, and run it afterwards.
-- **Models:** edit the team file (`workflow/team/README.md`, or `team/README.md` in an umbrella). Nothing else names a model.
+- **Models:** edit the team file, `workflow/team/README.md`. Nothing else names a model.
 
 You come back to the skill only to work on the setup itself: to check it, bring a hand-built workflow in line, upgrade it to newer templates, move between the two modes, or remove it.
 

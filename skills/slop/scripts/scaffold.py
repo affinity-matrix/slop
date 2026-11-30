@@ -7,8 +7,10 @@
 
 umbrella: the target is a folder of separate git repos; it becomes a repo of
           its own holding the shared rules, and ignores the project folders.
-single:   the target is one git repo; the workflow lives inside it under
-          workflow/ and travels on each spec's branch.
+single:   the target is one git repo; the workflow travels on each spec's branch.
+
+Either way AGENTS.md goes at the target's root and everything else the workflow
+keeps under workflow/.
 
 A file that already exists is never overwritten, the checker included: it is
 listed at the end so you can merge it by hand. The one edit to an existing file
@@ -17,10 +19,10 @@ no repo is initialized.
 
 Nothing is harness-specific unless you pass --harness claude-code, which also
 writes CLAUDE.md (a pointer to AGENTS.md), .claude/agents/<role>.md and
-tools/slop_guard.py (an edit-blocking hook, inert until the user has it registered).
+workflow/tools/slop_guard.py (an edit-blocking hook, inert until the user has it registered).
 
 The scaffold records what it wrote, and the options it was given, in
-tools/slop.json. A later run in the same folder takes any option it isn't given
+workflow/tools/slop.json. A later run in the same folder takes any option it isn't given
 from there, so adding one thing doesn't reset the rest. upgrade reads that back, renders today's templates with the
 same options and says, file by file, whether the setup's copy is current, was
 never edited (--apply replaces those), or is the user's own and needs a merge
@@ -41,12 +43,13 @@ sys.dont_write_bytecode = True  # importing the checker mustn't leave __pycache_
 sys.path.insert(0, str(HERE))
 from slop_check import ROLE_MODELS, ROLES, TEAM_FILES, VERSION  # noqa: E402  (one source for both scripts)
 
-MANIFEST = "tools/slop.json"
+WF = "workflow/"  # where the workflow's files live, under the umbrella or the repo
+MANIFEST = f"{WF}tools/slop.json"
 LISTS = {"project", "rule", "model", "role"}  # options given once per item
 DEFAULTS = {"thresholds": "90% lines, 90% functions, 90% statements and 85% branches", "fast_lines": 40, "fast_files": 3}
 OPTIONS = ["name", "project", "rule", "thresholds", "model", "role", "harness", "fast_lines", "fast_files", "date"]  # what a render depends on
 # Folder names the workflow uses itself, or that mean something in a spec ('meta') or a branch name ('spec/', 'fast/').
-RESERVED = {"meta", "projects", "decisions", "specs", "team", "tools", "spec", "fast", "done"}
+RESERVED = {"meta", "workflow", "projects", "decisions", "specs", "team", "tools", "spec", "fast", "done"}
 READ_ONLY_ROLES = {"reviewer", "checker", "researcher"}
 UPGRADE = {  # state -> (what it means, what --apply made of it)
     "current": ("matches today's template", None),
@@ -134,7 +137,7 @@ def build(args, mode):
                      f"and a model of {', '.join(names + sorted(ROLE_MODELS))}")
         roles[role] = model
 
-    wf = "" if mode == "umbrella" else "workflow/"
+    wf = WF
     umbrella = mode == "umbrella"
     values = {
         "NAME": args.name,
@@ -151,9 +154,9 @@ def build(args, mode):
         "FAST_FILES": str(args.fast_files),
         # an umbrella tracks only what its .gitignore allow-lists, so the harness's files are added to it
         "HARNESS_FILES": "!/CLAUDE.md\n!/.claude/\n/.claude/settings.local.json\n" if args.harness == "claude-code" else "",
-        "PROJECT_ROWS": "\n".join(f"| `{f}/` | {d} | `projects/{f}.md` |" for f, d in projects),
+        "PROJECT_ROWS": "\n".join(f"| `{f}/` | {d} | `{wf}projects/{f}.md` |" for f, d in projects),
         "WF": wf,
-        "PROJECT_FILE": "projects/<project>.md" if umbrella else "workflow/PROJECT.md",
+        "PROJECT_FILE": f"{wf}projects/<project>.md" if umbrella else f"{wf}PROJECT.md",
         "CHECK": f"python3 {wf}tools/slop_check.py .",
         "SPEC_WT": ".worktrees/<project>/NNNN-slug" if umbrella else ".worktrees/NNNN-slug",
         "FAST_WT": ".worktrees/<project>/<slug>" if umbrella else ".worktrees/<slug>",
@@ -174,8 +177,8 @@ def build(args, mode):
     plan += [(f"team/{r}.md", f"{wf}team/{r}.md", {}) for r in ["README"] + TEAM_FILES + ROLES]
     if umbrella:
         plan.append(("gitignore.umbrella", ".gitignore", {}))
-        plan.append(("project.md", "projects/TEMPLATE.md", {"TITLE": "<folder> (<name>)", "THIS": "`<folder>/`"}))
-        plan += [("project.md", f"projects/{f}.md", {"TITLE": f"{f} ({d})", "THIS": f"`{f}/`"}) for f, d in projects]
+        plan.append(("project.md", f"{wf}projects/TEMPLATE.md", {"TITLE": "<folder> (<name>)", "THIS": "`<folder>/`"}))
+        plan += [("project.md", f"{wf}projects/{f}.md", {"TITLE": f"{f} ({d})", "THIS": f"`{f}/`"}) for f, d in projects]
     else:
         plan.append(("project.md", "workflow/PROJECT.md", {"TITLE": args.name, "THIS": "this project"}))
         plan.append(("gitattributes.single", "workflow/.gitattributes", {}))
@@ -221,8 +224,8 @@ def existing_note(dest):
 
 def upgrade(target, apply, renders):
     """Compare a scaffolded setup with today's templates, using the options and hashes its manifest recorded."""
-    path = next((p for p in (target / "workflow" / MANIFEST, target / MANIFEST) if p.exists()), None)
-    if not path:
+    path = target / MANIFEST
+    if not path.exists():
         sys.exit(f"{target} has no {MANIFEST}: it was set up by hand, or before the scaffold kept one. "
                  "Follow the skill's upgrade steps by hand.")
     manifest = json.loads(path.read_text(encoding="utf-8"))
@@ -288,8 +291,8 @@ def main():
         sys.exit(f"{target} is not a folder")
     if mode == "upgrade":
         return upgrade(target, args.apply, args.renders and Path(args.renders).expanduser().resolve())
-    wf = "" if mode == "umbrella" else "workflow/"
-    manifest = target / f"{wf}{MANIFEST}"
+    wf = WF
+    manifest = target / MANIFEST
     record = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else {"files": {}}
     kept = settle(args, record.get("args", {}))
     if not args.name:
@@ -338,11 +341,11 @@ def main():
     if hashes:  # a run that wrote nothing changes nothing, the manifest included
         record.update(version=VERSION, mode=mode, args={k: getattr(args, k) for k in OPTIONS})
         record["files"].update(hashes)
-        write(f"{wf}{MANIFEST}", json.dumps(record, indent=2, sort_keys=True) + "\n")
+        write(MANIFEST, json.dumps(record, indent=2, sort_keys=True) + "\n")
 
     print(f"slop {mode} scaffold in {target}")
     if kept:
-        print(f"  options not given were taken from {wf}{MANIFEST}, as this setup was made: {', '.join(kept)}")
+        print(f"  options not given were taken from {MANIFEST}, as this setup was made: {', '.join(kept)}")
     for dest in written:
         print(f"  wrote   {dest}")
     for dest, note in skipped:

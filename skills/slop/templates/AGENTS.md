@@ -1,7 +1,7 @@
 # {{NAME}}
 
 {{#umbrella}}
-Shared rules for every project under this folder, and how work flows. Every agent reads this file; each project adds its own rules in `projects/<project>.md`.
+Shared rules for every project under this folder, and how work flows. Every agent reads this file; each project adds its own rules in `workflow/projects/<project>.md`.
 {{/umbrella}}
 {{#single}}
 The rules for this repo, and how work flows. Every agent reads this file, then `workflow/PROJECT.md`.
@@ -17,12 +17,13 @@ The rules for this repo, and how work flows. Every agent reads this file, then `
 This folder is a git repo of its own, holding everything that isn't itself a project:
 
 - `AGENTS.md`: this file. A harness that reads another file name gets a pointer to this one.
-- `projects/<project>.md`: how one project works now. A new one starts from `projects/TEMPLATE.md`.
-- `decisions/`: decision records, for every project and for this folder itself.
-- `specs/`: specs, numbered across all projects (open ones at the top, merged ones in `done/`), and `BACKLOG.md` for findings out of scope for the spec that found them.
-- `CHANGELOG.md`: a one-line index of every change.
-- `team/`: the team. `README.md` says who runs on which model and how each is started, and is the only place a model is named. One file per role (builder, reviewer, checker, researcher, documenter), plus `coordinator.md` (the coordinator's procedure) and `fast-lane.md`.
-- `tools/`: helper scripts. `tools/slop_check.py` checks this folder, the fast lane's limits and which files a build or a documenter changed; any other script belongs to a project, whose file says how to use it.
+- `workflow/`: everything else the workflow keeps, so the projects are the only other folders here:
+  - `projects/<project>.md`: how one project works now. A new one starts from `projects/TEMPLATE.md`.
+  - `decisions/`: decision records, for every project and for this folder itself.
+  - `specs/`: specs, numbered across all projects (open ones at the top, merged ones in `done/`), and `BACKLOG.md` for findings out of scope for the spec that found them.
+  - `CHANGELOG.md`: a one-line index of every change.
+  - `team/`: the team. `README.md` says who runs on which model and how each is started, and is the only place a model is named. One file per role (builder, reviewer, checker, researcher, documenter), plus `coordinator.md` (the coordinator's procedure) and `fast-lane.md`.
+  - `tools/`: helper scripts. `tools/slop_check.py` checks this folder, the fast lane's limits and which files a build or a documenter changed; any other script belongs to a project, whose file says how to use it.
 - `.worktrees/<project>/`: one git worktree per spec or fast change being built, outside every project folder.
 
 **Projects** are subfolders, each its own git repo, which this repo ignores:

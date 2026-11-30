@@ -1,6 +1,6 @@
 # NNNN: Title
 
-- **Status:** draft | approved | building | review | docs | {{#umbrella}}ready | done | dropped{{/umbrella}}{{#single}}done{{/single}} (exactly one of these words; the coordinator keeps this line, Branch and Verified current, and a `done`{{#umbrella}} or `dropped`{{/umbrella}} spec lives in `specs/done/`; everything else is fixed once approved)
+- **Status:** draft | approved | building | review | docs | {{#umbrella}}ready | done | dropped{{/umbrella}}{{#single}}done{{/single}} (exactly one of these words; the coordinator keeps this line, Branch and Verified current, and a `done`{{#umbrella}} or `dropped`{{/umbrella}} spec lives in `{{WF}}specs/done/`; everything else is fixed once approved)
 - **Branch:** filled in at dispatch: `spec/NNNN-slug` in `{{SPEC_WT}}`{{#umbrella}} (none for `meta`){{/umbrella}}
 - **Model:** for each role `{{WF}}team/README.md` sets to `pick`, the model's name there, and why in a few words
 - **Checker:** what to look at, in the terms of "Checking changes" in `{{PROJECT_FILE}}`, or "none" (no visible change)
@@ -11,7 +11,7 @@
 What `{{CHECK}}` enforces, as JSON: every field present, no others.
 
 {{#umbrella}}
-- `project`: a project folder name (context in `projects/<project>.md`), or `meta` (this folder's own files).
+- `project`: a project folder name (context in `{{WF}}projects/<project>.md`), or `meta` (this folder's own files).
 {{/umbrella}}
 - `owned`: every file this task may create or change, from the {{#umbrella}}project's{{/umbrella}}{{#single}}repo's{{/single}} root, with no `./`, `..` or globs; a path ending in `/` owns everything under it. No other running spec may own them, and the build may change nothing else.
 - `depends_on`: the specs that must be finished before this one builds, as numbers in quotes (`"0003"`). A spec cut from another spec's unmerged branch lists that spec here.

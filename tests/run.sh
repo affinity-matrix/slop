@@ -150,18 +150,19 @@ echo "== umbrella =="
 U="$TMP/acme"; mkdir -p "$U/web/src" "$U/api"; cd "$U/web"; $G init -q; echo "hi" > src/a.js; $G add -A; $G commit -qm init
 cd "$U/api"; $G init -q; echo "hi" > main.py; $G add -A; $G commit -qm init
 expect_exit "scaffold" 0 python3 "$SKILL/scripts/scaffold.py" umbrella "$U" --name Acme --project web:Website --project api:API --thresholds none --model small=model-a --model mid=model-b --model big=model-c --role researcher=mid
-fill "$U/projects/web.md"; fill "$U/projects/api.md"
+fill "$U/workflow/projects/web.md"; fill "$U/workflow/projects/api.md"
 cd "$U"; $G init -q
-CHECK="python3 $U/tools/slop_check.py"
+CHECK="python3 $U/workflow/tools/slop_check.py"
 expect_exit "checker passes on a fresh scaffold" 0 $CHECK "$U" --repos
 expect_out  "mode and projects detected" "^umbrella: 0 error(s).*projects: web, api"
-if grep -rq '{{' "$U/AGENTS.md" "$U/projects" "$U/specs" "$U/decisions" "$U/team"; then fail "unrendered tags left"; grep -rn '{{' "$U/AGENTS.md" "$U/projects" "$U/specs" "$U/decisions" "$U/team" | head; else ok "no template tags left"; fi
-if grep -rq 'workflow/' "$U/AGENTS.md" "$U/projects" "$U/specs" "$U/team"; then fail "single-mode paths in umbrella output"; grep -rn 'workflow/' "$U/AGENTS.md" "$U/projects" "$U/specs" "$U/team" | head -5; else ok "no single-mode paths"; fi
+if grep -rq '{{' "$U/AGENTS.md" "$U/workflow/projects" "$U/workflow/specs" "$U/workflow/decisions" "$U/workflow/team"; then fail "unrendered tags left"; grep -rn '{{' "$U/AGENTS.md" "$U/workflow/projects" "$U/workflow/specs" "$U/workflow/decisions" "$U/workflow/team" | head; else ok "no template tags left"; fi
+if grep -rq --include='*.md' 'workflow/PROJECT.md' "$U/AGENTS.md" "$U/workflow"; then fail "single-mode paths in umbrella output"; grep -rn --include='*.md' 'workflow/PROJECT.md' "$U/AGENTS.md" "$U/workflow" | head -5; else ok "no single-mode paths"; fi
+[ -z "$(ls -A "$U" | grep -vxE 'AGENTS.md|workflow|web|api|\.git|\.gitignore')" ] && ok "only AGENTS.md, .gitignore and workflow/ sit beside the projects" || { fail "workflow files at the umbrella's root"; ls -A "$U"; }
 grep -q "Thresholds:\*\* none yet" "$U/AGENTS.md" && ok "--thresholds none rendered" || fail "--thresholds none"
-T="$U/team/README.md"
+T="$U/workflow/team/README.md"
 grep -q '^| reviewer | `big` |' "$T" && grep -q '^| checker | `small` |' "$T" && grep -q '^| researcher | `mid` |' "$T" && ok "roles follow the models and --role" || fail "umbrella roles"
 grep -q '^1\. \*\*small\*\* for well-defined' "$T" && grep -q '^2\. \*\*big\*\* for anything' "$T" && ok "picking rules name the cheapest and strongest" || fail "picking rules"
-grep -q "Main checkout" "$U/projects/web.md" && fail "single-only line in umbrella project file" || ok "no Main checkout line in umbrella"
+grep -q "Main checkout" "$U/workflow/projects/web.md" && fail "single-only line in umbrella project file" || ok "no Main checkout line in umbrella"
 $G add -A; $G status --short | grep -q "web/\|api/" && fail "umbrella tracks a project folder" || ok "umbrella ignores the project repos"
 echo "@AGENTS.md" > CLAUDE.md
 $CHECK "$U" > "$TMP/out.txt" 2>&1; expect_out "a root file outside the allow-list is flagged" "CLAUDE.md sits at the umbrella's root but isn't allow-listed"
@@ -173,47 +174,47 @@ git -C web worktree add -q ../.worktrees/web/fix -b fast/fix; echo "x" >> .workt
 expect_exit "fast: small change passes" 0 $CHECK "$U" --fast "$U/.worktrees/web/fix"
 echo '{}' > .worktrees/web/fix/package.json
 expect_exit "fast: never-fast path fails" 1 $CHECK "$U" --fast "$U/.worktrees/web/fix"
-echo "Run \`npm test\` first." >> specs/TEMPLATE.md
+echo "Run \`npm test\` first." >> workflow/specs/TEMPLATE.md
 expect_exit "leak: a project's command in a shared file is an error" 1 $CHECK "$U"
 expect_out  "leak names the command" "names web's 'npm test'"
-git checkout -q specs/TEMPLATE.md
+git checkout -q workflow/specs/TEMPLATE.md
 python3 - <<'PY2'
-p = "projects/web.md"; s = open(p).read()
+p = "workflow/projects/web.md"; s = open(p).read()
 open(p, "w").write(s.replace("- None.\n", "- Coverage 70% on generated code.\n", 1))
 PY2
 expect_exit "exception without a decision record is an error" 1 $CHECK "$U"
 expect_out  "names the exception" "exception without a decision record: Coverage 70%"
-printf '# 0001: Shared lint config\n\n- **Date:** 2026-01-01\n- **Scope:** cross-project\n- **Status:** Accepted\n' > decisions/0001-shared-lint.md
-printf '| [0001](0001-shared-lint.md) | Shared lint config | Accepted |\n' >> decisions/README.md
-sed -i.bak 's#Coverage 70% on generated code.#Coverage 70% on generated code: [0001](../decisions/0001-shared-lint.md)#' projects/web.md && rm projects/web.md.bak
+printf '# 0001: Shared lint config\n\n- **Date:** 2026-01-01\n- **Scope:** cross-project\n- **Status:** Accepted\n' > workflow/decisions/0001-shared-lint.md
+printf '| [0001](0001-shared-lint.md) | Shared lint config | Accepted |\n' >> workflow/decisions/README.md
+sed -i.bak 's#Coverage 70% on generated code.#Coverage 70% on generated code: [0001](../decisions/0001-shared-lint.md)#' workflow/projects/web.md && rm workflow/projects/web.md.bak
 expect_exit "exception written as a link is accepted" 0 $CHECK "$U"
 expect_out  "scope mismatch is a warning" "scoped 'cross-project' rather than 'web'"
-printf '# 0002: Unindexed\n\n- **Scope:** web\n' > decisions/0002-unindexed.md
+printf '# 0002: Unindexed\n\n- **Scope:** web\n' > workflow/decisions/0002-unindexed.md
 expect_exit "decision missing from the index is an error" 1 $CHECK "$U"
 expect_out  "names the record" "index doesn't list 0002-unindexed.md"
-rm decisions/0002-unindexed.md
+rm workflow/decisions/0002-unindexed.md
 echo "See specs/done for history." > web/NOTES.md; $G -C web add NOTES.md; $G -C web commit -qm notes
 $CHECK "$U" --repos > "$TMP/out.txt" 2>&1; expect_out "--repos finds a mention of the umbrella" "web/NOTES.md: mentions 'specs/done'"
 git -C web worktree add -q ../.worktrees/web/0001-own -b spec/0001-own; W="$U/.worktrees/web/0001-own"
-spec specs/0001-own.md web building '"src/a.js"'; $G add specs; $G commit -qm "spec 0001"
+spec workflow/specs/0001-own.md web building '"src/a.js"'; $G add workflow/specs; $G commit -qm "spec 0001"
 echo "y" >> "$W/src/a.js"
 expect_exit "owned: an owned change passes" 0 $CHECK "$U" --owned "$W"
 echo "z" > "$W/main.py"
 expect_exit "owned: an unowned file is an error" 1 $CHECK "$U" --owned "$W"
-expect_out  "owned: names the file" "main.py changed, but specs/0001-own.md doesn't own it"
-spec specs/0002-api.md api building '"src/a.js"'
+expect_out  "owned: names the file" "main.py changed, but workflow/specs/0001-own.md doesn't own it"
+spec workflow/specs/0002-api.md api building '"src/a.js"'
 $CHECK "$U" > "$TMP/out.txt" 2>&1; grep -q "both own" "$TMP/out.txt" && fail "overlap: specs in different projects flagged" || ok "overlap: the same path in two projects is fine"
-spec specs/0003-web.md web review '"src/"'
+spec workflow/specs/0003-web.md web review '"src/"'
 expect_exit "overlap: a directory owning another spec's file is an error" 1 $CHECK "$U"
 expect_out  "overlap: names the specs" "0001-own and 0003-web are both running"
-spec specs/0003-web.md nope approved '"src/"'
+spec workflow/specs/0003-web.md nope approved '"src/"'
 expect_exit "contract: an unknown project is an error" 1 $CHECK "$U"
 expect_out  "contract: names it" "project 'nope' is neither 'meta' nor a project"
-sed 's/^- \*\*Status:\*\* draft[^(]*/- **Status:** approved /' specs/TEMPLATE.md > specs/0003-web.md
+sed 's/^- \*\*Status:\*\* draft[^(]*/- **Status:** approved /' workflow/specs/TEMPLATE.md > workflow/specs/0003-web.md
 expect_exit "contract: the umbrella template's unfilled block is an error once approved" 1 $CHECK "$U"
 expect_out  "contract: says it isn't filled in" "0003-web.md: the Contract isn't filled in"
-rm specs/0003-web.md
-spec specs/0004-mix.md api building '"main.py"'; $G add specs; $G commit -qm "spec 0004"
+rm workflow/specs/0003-web.md
+spec workflow/specs/0004-mix.md api building '"main.py"'; $G add workflow/specs; $G commit -qm "spec 0004"
 git -C web worktree add -q ../.worktrees/web/0004-mix -b spec/0004-mix; echo "x" > .worktrees/web/0004-mix/main.py
 expect_exit "owned: a worktree under another project is an error" 1 $CHECK "$U" --owned "$U/.worktrees/web/0004-mix"
 expect_out  "owned: names both projects" "is for project 'api', but .*under .worktrees/web/"

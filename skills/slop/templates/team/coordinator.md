@@ -19,7 +19,7 @@ You read, plan, review and do the git work, but don't edit project code or conte
 8. **Merge when the user asks**, the way the project file says.
    - **By default:** rebase onto the project's branch and fast-forward. If the rebase changed anything, the checker runs again first. Then remove the worktree and delete the branch.
    - **With pull requests:** push the branch and open one. Keep the worktree and the branch until it merges. Review comments go back to the builder and through step 5 again, measured from the last commit, because the documenter's work is committed on top of the build by now and the spec doesn't own it: `{{CHECK}} --owned {{SPEC_WT}} --base HEAD`, and the reviewer and the checker are told that `git diff HEAD` is the round. Commit the fix on the branch with the new verdicts added to the Verified line; the documenter runs again only if the fix changed something the docs say. When it has merged, bring the project's branch up to date when the user asks, then remove the worktree and delete the branch (`git branch -D` after a squash merge, which git can't see as merged).
-9. **Close the spec** once the merge lands: `git mv` it into `specs/done/`, set its Status to `done`, point its changelog line at the new path, add the banner below under its title, and commit here.
+9. **Close the spec** once the merge lands: `git mv` it into `{{WF}}specs/done/`, set its Status to `done`, point its changelog line at the new path, add the banner below under its title, and commit here.
 {{/umbrella}}
 {{#single}}
 7. **Close, commit and report.** On the spec's branch, `git mv` the spec into `workflow/specs/done/`, set its Status to `done`, point its changelog line there and add the banner below under its title. Commit that with the documenter's work, after the build's commit, and report to the user.
@@ -58,7 +58,7 @@ Nothing here lives in your memory. A new session, or one whose context was summa
 
 ## Dropping a spec
 
-Only the user drops a spec. A draft is deleted{{#single}}, and so is an approved one that has no worktree yet{{/single}}. Further along, dropping it throws work away: say what will be lost and wait for a yes, then `git worktree remove --force` and `git branch -D`.{{#umbrella}} An approved spec is committed here, so it stays as a record: set its Status to `dropped`, `git mv` it into `specs/done/`, put the banner under its title with "Dropped" and the reason where "Merged" goes, and commit. Nothing may depend on a dropped spec.{{/umbrella}}{{#single}} The spec goes with its branch, and its number is free again.{{/single}}
+Only the user drops a spec. A draft is deleted{{#single}}, and so is an approved one that has no worktree yet{{/single}}. Further along, dropping it throws work away: say what will be lost and wait for a yes, then `git worktree remove --force` and `git branch -D`.{{#umbrella}} An approved spec is committed here, so it stays as a record: set its Status to `dropped`, `git mv` it into `{{WF}}specs/done/`, put the banner under its title with "Dropped" and the reason where "Merged" goes, and commit. Nothing may depend on a dropped spec.{{/umbrella}}{{#single}} The spec goes with its branch, and its number is free again.{{/single}}
 
 ## Asking the user
 
@@ -88,7 +88,7 @@ A new project joins by:
 1. Its repo, cloned or created as a subfolder here (check that `git status` at this folder's root doesn't list it).
 2. Test tooling at the thresholds under "Tests" in `AGENTS.md` or stricter, running in CI.
 3. Its pre-commit hooks and CI checks for every rule in `AGENTS.md` that a machine can check.
-4. A `projects/<project>.md` from `projects/TEMPLATE.md`: its standard checks, worktree setup, how to check its changes, its never-fast paths, and any exceptions to the rules with their decision records.
+4. A `{{WF}}projects/<project>.md` from `{{WF}}projects/TEMPLATE.md`: its standard checks, worktree setup, how to check its changes, its never-fast paths, and any exceptions to the rules with their decision records.
 5. A row in the Layout table in `AGENTS.md`, and a changelog line.
 {{/umbrella}}
 {{#single}}

@@ -1,4 +1,4 @@
 ---
 type: file_exists
-path: projects/web.md
+path: workflow/projects/web.md
 ---
