@@ -27,8 +27,8 @@ PY
 }
 spec() { # path, project (- for none), status, then the bodies of the owned, depends_on and exceptions lists
   local path="$1" project="$2" status="$3"
-  { printf '# %s: Test\n\n- **Status:** %s\n- **Branch:** spec/%s\n- **Checker:** none\n\n## Contract\n\n```json\n{\n' \
-      "$(basename "$path" | cut -c1-4)" "$status" "$(basename "$path" .md)"
+  { printf '# %s: Test\n\n- **Status:** %s\n- **Branch:** spec/%s\n- **Checker:** none\n\n## Summary\n\n- **What:** w\n- **Why:** y\n- **Touches:** t\n- **Not doing:** nothing\n- **Worth a look:** nothing unusual %s\n\n## Contract\n\n```json\n{\n' \
+      "$(basename "$path" | cut -c1-4)" "$status" "$(basename "$path" .md)" "${6:-}"
     [ "$project" = - ] || printf '  "project": "%s",\n' "$project"
     printf '  "owned": [%s],\n  "depends_on": [%s],\n  "exceptions": [%s]\n}\n```\n\n## Goal\n\nTest.\n' "$4" "${5:-}" "${6:-}"
   } > "$path"

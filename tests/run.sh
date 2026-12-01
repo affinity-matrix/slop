@@ -124,6 +124,7 @@ expect_out  "contract: names it" "'exceptions' is given twice"
 sed 's/^- \*\*Status:\*\* draft[^(]*/- **Status:** approved /' workflow/specs/TEMPLATE.md > $B
 expect_exit "contract: the template's unfilled block is an error once approved" 1 $CHECK "$S"
 expect_out  "contract: says it isn't filled in" "0004-bad.md: the Contract isn't filled in"
+expect_out  "summary: says it isn't filled in" "0004-bad.md: the Summary's 'Worth a look' isn't filled in"
 rm -f $B $B.bak
 echo "# 0001: one" > workflow/specs/0001-one.md
 $G worktree add -q .worktrees/0001-two -b spec/0001-two; echo "# 0001: two" > .worktrees/0001-two/workflow/specs/0001-two.md
@@ -213,6 +214,7 @@ expect_out  "contract: names it" "project 'nope' is neither 'meta' nor a project
 sed 's/^- \*\*Status:\*\* draft[^(]*/- **Status:** approved /' workflow/specs/TEMPLATE.md > workflow/specs/0003-web.md
 expect_exit "contract: the umbrella template's unfilled block is an error once approved" 1 $CHECK "$U"
 expect_out  "contract: says it isn't filled in" "0003-web.md: the Contract isn't filled in"
+expect_out  "summary: says it isn't filled in" "0003-web.md: the Summary's 'Worth a look' isn't filled in"
 rm workflow/specs/0003-web.md
 spec workflow/specs/0004-mix.md api building '"main.py"'; $G add workflow/specs; $G commit -qm "spec 0004"
 git -C web worktree add -q ../.worktrees/web/0004-mix -b spec/0004-mix; echo "x" > .worktrees/web/0004-mix/main.py

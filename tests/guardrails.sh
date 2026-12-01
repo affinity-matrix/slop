@@ -26,7 +26,7 @@ PY
 chk() { $C "$R" "$@"; }
 
 spec_text() { # NUM STATUS OWNED_JSON_LIST [DEPS] [EXCS]
-  printf '# %s: T\n\n- **Status:** %s\n- **Branch:** spec/%s\n- **Checker:** none\n\n## Contract\n\n```json\n{\n  "owned": [%s],\n  "depends_on": [%s],\n  "exceptions": [%s]\n}\n```\n\n## Goal\n\nT.\n' "$1" "$2" "$1" "$3" "${4:-}" "${5:-}"; }
+  printf '# %s: T\n\n- **Status:** %s\n- **Branch:** spec/%s\n- **Checker:** none\n\n## Summary\n\n- **What:** w\n- **Why:** y\n- **Touches:** t\n- **Not doing:** nothing\n- **Worth a look:** nothing unusual %s\n\n## Contract\n\n```json\n{\n  "owned": [%s],\n  "depends_on": [%s],\n  "exceptions": [%s]\n}\n```\n\n## Goal\n\nT.\n' "$1" "$2" "$1" "${5:-}" "$3" "${4:-}" "${5:-}"; }
 start_spec() { # NUM-slug OWNED_JSON_LIST : worktree + spec committed as first commit of its branch
   local id="$1"; gitc worktree add -q ".worktrees/$id" -b "spec/$id" 2>/dev/null
   mkdir -p "$R/.worktrees/$id/workflow/specs"; spec_text "${id:0:4}" building "$2" > "$R/.worktrees/$id/workflow/specs/$id.md"
@@ -266,7 +266,7 @@ echo "== 4b. Contract shapes (an approved spec's problems are errors) =="
 fresh cs
 SP="$R/workflow/specs/0001-c.md"
 contract_err() { # NAME PATTERN BODY : an approved spec whose Contract section is BODY
-  printf '# 0001: C\n\n- **Status:** approved\n\n## Contract\n\n%s\n\n## Goal\n\nT.\n' "$3" > "$SP"
+  printf '# 0001: C\n\n- **Status:** approved\n\n## Summary\n\n- **What:** w\n- **Why:** y\n- **Touches:** t\n- **Not doing:** nothing\n- **Worth a look:** nothing unusual\n\n## Contract\n\n%s\n\n## Goal\n\nT.\n' "$3" > "$SP"
   expect "$1" 1 "$2" -- chk; }
 contract_err "no json block" "needs exactly one \`\`\`json block, not 0" "just words"
 contract_err "two json blocks" "needs exactly one \`\`\`json block, not 2" "$(printf '```json\n{}\n```\n```json\n{}\n```')"
@@ -309,6 +309,55 @@ contract_err "a spec that depends on itself" "depends on 0001, which isn't anoth
 printf '# 0001: C\n\n- **Status:** draft\n\n## Contract\n\njust words\n' > "$SP"
 expect "the same Contract problem in a draft is only a warning" 0 "WARN .*needs exactly one" -- chk
 rm "$SP"
+
+echo "== 4c. the Summary (what the user approves from) =="
+FULL='## Summary
+
+- **What:** w
+- **Why:** y
+- **Touches:** t
+- **Not doing:** nothing
+- **Worth a look:** nothing unusual
+
+'
+summary_err() { # NAME PATTERN SUMMARY_SECTION : an approved spec, sound but for its Summary section
+  spec_text 0001 approved '"a"' > "$SP"
+  python3 -c 'import re, sys
+p, new = sys.argv[1], sys.argv[2]; s = open(p).read()
+open(p, "w").write(re.sub(r"## Summary\n.*?(?=## Contract)", lambda m: new, s, flags=re.S))' "$SP" "$3"
+  expect "$1" 1 "$2" -- chk; }
+spec_text 0001 approved '"a"' > "$SP"
+expect "an approved spec with a filled-in Summary is clean" 0 "0 error\(s\), 0 warning" -- chk
+summary_err "no Summary section" "0001-c.md: no '## Summary' section" ""
+for label in "What" "Why" "Touches" "Not doing" "Worth a look"; do
+  summary_err "a Summary without its '$label' line" "the Summary has no '\*\*$label:\*\*' line" "$(printf '%s' "$FULL" | grep -v "^- \*\*$label:")"$'\n\n'
+  summary_err "a Summary whose '$label' is still the template's" "the Summary's '$label' isn't filled in" "$(printf '%s' "$FULL" | sed "s/^- \*\*$label:\*\* .*/- **$label:** … (what to write)/")"$'\n\n'
+done
+summary_err "a Summary line left empty" "the Summary's 'Why' isn't filled in" "$(printf '%s' "$FULL" | sed 's/^- \*\*Why:\*\* .*/- **Why:**/')"$'\n\n'
+summary_err "a label outside the Summary doesn't count" "the Summary has no '\*\*What:\*\*' line" "$(printf '%s' "$FULL" | grep -v '^- \*\*What:')"$'\n\n## Goal\n\n- **What:** w\n\n'
+sedi 's/Status:\*\* approved/Status:** draft/' "$SP"
+expect "the same Summary problem in a draft is only a warning" 0 "WARN .*the Summary has no '\*\*What:\*\*' line" -- chk
+sed -e 's/^# NNNN: Title/# 0001: C/' -e 's/^- \*\*Status:\*\* draft[^(]*/- **Status:** approved /' "$R/workflow/specs/TEMPLATE.md" > "$SP"
+for label in "What" "Why" "Touches" "Not doing" "Worth a look"; do
+  expect "the template's own '$label' line counts as unfilled" 1 "the Summary's '$label' isn't filled in" -- chk
+done
+echo "-- an exception the Contract lists is named on the Summary's 'Worth a look' line --"
+cp "$R/workflow/PROJECT.md" "$R/proj.bak"; cp "$R/workflow/decisions/README.md" "$R/dec.bak"
+python3 -c 'import sys; p=sys.argv[1]; s=open(p).read(); open(p,"w").write(s.replace("- None.\n","- Looser thing, decision 0042.\n",1))' "$R/workflow/PROJECT.md"
+printf '# 0042: Looser\n' > "$R/workflow/decisions/0042-looser.md"; printf '\n- [0042](0042-looser.md)\n' >> "$R/workflow/decisions/README.md"
+worth() { # NAME WANT_EXIT PATTERN LINE [WHY] : an approved spec with exception 0042, its 'Worth a look' line set to LINE
+  spec_text 0001 approved '"a"' '' '"0042"' > "$SP"
+  sedi "s/^- \*\*Worth a look:\*\* .*/- **Worth a look:** $4/" "$SP"; [ -z "${5:-}" ] || sedi "s/^- \*\*Why:\*\* .*/- **Why:** $5/" "$SP"
+  expect "$1" "$2" "$3" -- chk; }
+worth "an exception named on 'Worth a look' is clean" 0 "0 error\(s\), 0 warning" "loosens the coverage rule (decision 0042)"
+worth "an exception 'Worth a look' doesn't name is an error" 1 "0001-c.md: exception 0042 isn't named on the Summary's 'Worth a look' line" "nothing unusual"
+worth "an exception named elsewhere in the Summary doesn't count" 1 "exception 0042 isn't named on the Summary's 'Worth a look' line" "nothing unusual" "decision 0042 allows it"
+worth "a longer number that contains the exception's doesn't count" 1 "exception 0042 isn't named on the Summary's 'Worth a look' line" "see ticket 100425"
+spec_text 0001 approved '"a"' '' '"0042"' > "$SP"; sedi '/^- \*\*Worth a look:/d' "$SP"
+expect "an exception with no 'Worth a look' line to name it is an error" 1 "exception 0042 isn't named on the Summary's 'Worth a look' line" -- chk
+spec_text 0001 draft '"a"' '' '"0042"' > "$SP"; sedi "s/^- \*\*Worth a look:\*\* .*/- **Worth a look:** nothing unusual/" "$SP"
+expect "a draft isn't held to it yet" 0 "0 error\(s\), 0 warning" -- chk
+rm "$SP" "$R/workflow/decisions/0042-looser.md"; cp "$R/proj.bak" "$R/workflow/PROJECT.md"; cp "$R/dec.bak" "$R/workflow/decisions/README.md"; rm "$R/proj.bak" "$R/dec.bak"
 echo "-- --owned refuses a spec whose committed Contract is broken --"
 start_spec 0001-b '"src/*.py"'; echo x > "$(wt 0001-b)/f.txt"
 expect "--owned names the Contract problem and stops" 1 "--owned: workflow/specs/0001-b.md: .*isn't plain" -- chk --owned "$(wt 0001-b)"

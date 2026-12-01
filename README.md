@@ -22,7 +22,7 @@ It is built to help you keep up with your agents, not to make them write better 
 
 ## How a change goes
 
-1. **You describe what you want.** The coordinator asks what it can't work out, in short multiple-choice rounds, then shows you a spec. A researcher answers questions along the way.
+1. **You describe what you want.** The coordinator asks what it can't work out, in short multiple-choice rounds, then shows you a spec. It opens with a five-line summary of what you are agreeing to, including anything worth a second look, such as a new package or a change to stored data. A researcher answers questions along the way.
 2. **You approve the spec.** A builder implements it in its own worktree, a reviewer and a checker go over the result, and the build is committed once it passes. A documenter then updates the docs and the changelog.
 3. **The coordinator reports.** Everything is committed on the spec's branch, and you decide when it merges.
 

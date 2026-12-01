@@ -13,10 +13,10 @@ The mode is read from the version line at the end of AGENTS.md, or guessed
 from the layout; --mode overrides it.
 
 ERROR lines break the contract (a missing file, an exception without a decision
-record, a number used twice, a spec's Contract broken or unmet, an index out of step, a role on a model the team
-file doesn't define, a block of settings that doesn't parse, a project's tooling leaking into a shared file). WARN lines
-are things to look at (unfilled template sections, a missing banner, a worktree left behind, a number another branch
-also uses, a setup made from older templates). Exit status 1 if there is any ERROR.
+record, a number used twice, a spec's Contract broken or unmet, its Summary missing or unfilled, an index out of step,
+a role on a model the team file doesn't define, a block of settings that doesn't parse, a project's tooling leaking into
+a shared file). WARN lines are things to look at (unfilled template sections, a missing banner, a worktree left behind,
+a number another branch also uses, a setup made from older templates). Exit status 1 if there is any ERROR.
 
 --repos (umbrella) also scans each project repo's tracked files for mentions
 of the umbrella, for umbrellas that keep their repos clean.
@@ -56,6 +56,7 @@ TEAM_FILES = ["coordinator", "fast-lane"]  # team files that aren't a role: the 
 RUNNING = {"building", "review", "docs", "ready"}  # spec statuses that hold a worktree; `ready` waits for its merge
 CLOSED = {"done", "dropped"}  # spec statuses that live in workflow/specs/done/
 CONTRACT = ["owned", "depends_on", "exceptions"]  # a spec's Contract fields; the umbrella adds "project"
+SUMMARY = ["What", "Why", "Touches", "Not doing", "Worth a look"]  # the lines of a spec's Summary
 STATUSES = {"draft", "approved"} | RUNNING | CLOSED  # a spec's Status
 ROLE_MODELS = {"session", "pick"}  # what a role's Model cell may say besides a model's name
 POINTERS = ["CLAUDE.md", "GEMINI.md"]  # instruction files some harnesses read in place of AGENTS.md
@@ -450,10 +451,31 @@ def check_specs(L):
         warn(f"{rel}: no frozen-record banner")
 
 
+def summary_line(text, label):
+    """What a spec's Summary says on one of its lines, or None if the line isn't there."""
+    m = re.search(rf"^- \*\*{label}:\*\*(.*)$", section(text, "## Summary") or "", re.M)
+    return m.group(1).strip() if m else None
+
+
+def summary(text):
+    """Problems with a spec's Summary, which the user approves from: the section is there, with every line filled in."""
+    if section(text, "## Summary") is None:
+        return ["no '## Summary' section"]
+    problems = []
+    for label in SUMMARY:
+        line = summary_line(text, label)
+        if line is None:
+            problems.append(f"the Summary has no '**{label}:**' line")
+        elif not line or line.startswith("…"):
+            problems.append(f"the Summary's '{label}' isn't filled in")
+    return problems
+
+
 def check_contracts(L, projects):
-    """Every open spec's Contract parses (a draft is warned, anything later is an error) and holds once approved:
-    its dependencies are finished before it runs, each exception's record exists and the project file lists it,
-    in the umbrella its project exists, and no two running specs of one project own the same file.
+    """Every open spec's Contract parses and its Summary is filled in (a draft is warned, anything later is an error),
+    and the Contract holds once approved: its dependencies are finished before it runs, each exception's record exists,
+    the project file lists it and the Summary names it, in the umbrella its project exists, and no two running specs
+    of one project own the same file.
 
     Returns each spec number's status, and the running specs as name -> (project, owned, status, depends_on, checkout).
     """
@@ -478,7 +500,7 @@ def check_contracts(L, projects):
     for base, path, text, status in specs:
         rel = L.rel(path)
         c, problems = contract(text, L.mode)
-        for problem in problems:
+        for problem in problems + summary(text):
             (warn if status == "draft" else err)(f"{rel}: {problem}")
         if not c or status == "draft":
             continue
@@ -497,11 +519,14 @@ def check_contracts(L, projects):
         else:
             decisions, project_file = base / "decisions", base / "PROJECT.md"
         listed = cited_exceptions(read(project_file))
+        named = re.findall(r"\d+", summary_line(text, "Worth a look") or "")
         for n in c["exceptions"]:
             if not list(decisions.glob(f"{n}-*.md")):
                 err(f"{rel}: exception {n} has no decision record; write it before the build")
             elif project != "meta" and n not in listed:
                 err(f"{rel}: exception {n} isn't listed under 'Exceptions to the rules' in {L.rel(project_file)}")
+            if n not in named:
+                err(f"{rel}: exception {n} isn't named on the Summary's 'Worth a look' line, where the user would see it")
         if status in RUNNING:
             running[path.stem] = (project, c["owned"], status, c["depends_on"], base)
     for (a, A), (b, B) in itertools.combinations(sorted(running.items()), 2):

@@ -6,6 +6,16 @@
 - **Checker:** what to look at, in the terms of "Checking changes" in `{{PROJECT_FILE}}`, or "none" (no visible change)
 - **Verified:** filled in when the build passes: the reviewer's and the checker's verdicts, the model each ran on, how many rounds it took, and the threshold figures
 
+## Summary
+
+What the user is approving, at a glance: one plain line each, and no file paths. The build is held to Requirements and Acceptance, never to this, so it says nothing they don't.
+
+- **What:** … (what will be different once this is done, as the user would put it)
+- **Why:** …
+- **Touches:** … (the parts of the project it changes, in the user's terms)
+- **Not doing:** … (what someone might expect from this and won't get, or "nothing")
+- **Worth a look:** … (every one of these the work involves, or "nothing unusual": a package added or upgraded, an exception to a rule (by its decision's number, which `{{CHECK}}` looks for here), a change to stored data, anything users will see change, anything removed, a call the user left to you)
+
 ## Contract
 
 What `{{CHECK}}` enforces, as JSON: every field present, no others.

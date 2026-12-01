@@ -62,6 +62,7 @@ What all five share; each role's file adds its own, and says so where it differs
 {{#single}}
 - **Where you are:** everything you read and change is inside the worktree you are given (a folder under `.worktrees/`), and paths are relative to it. Never touch the main checkout or another worktree. The commands in your role's file work from the worktree or from the repo's root, given the worktree's absolute path where they take `<worktree>`.
 {{/single}}
+- **A spec's Summary is for the user.** Requirements and Acceptance are what you build and judge against. If the Summary says something they don't, report it; don't act on it.
 - **A fresh worktree** needs the project file's worktree setup before any check can run.
 - **No git state changes:** no commit, push, stash, checkout, reset or anything else that changes git state. The coordinator commits.
 - **No deploys,** and no adding secrets.
