@@ -16,6 +16,19 @@ SLOP is an agent skill that sets up spec-driven development with a team of agent
 3. **The team builds it.** A builder implements the spec in its own git worktree, a reviewer reads the result against the spec and your rules in `AGENTS.md`, and a checker runs the tests. Once it passes, the build is committed and a documenter updates the docs and the changelog.
 4. **The coordinator reports.** Everything is committed on the spec's branch, and you decide when it merges.
 
+## The team
+
+The reviewer and the checker both verify a build, in parallel: the reviewer reads it, and the checker runs it.
+
+| Role | What it does |
+| --- | --- |
+| **Coordinator** | Your own session. It plans with you, writes the specs, starts the others and does the git work, and never edits project code itself. |
+| **Researcher** | Answers a question before a spec is written, about your code, a library or a standard. Read-only. |
+| **Builder** | Implements one approved spec, with its tests, touching only the files the spec lists. Never commits. |
+| **Reviewer** | Reads the change and judges it: it meets the spec and does nothing more, follows your rules, and has tests that would fail if it broke. Read-only, and runs nothing. |
+| **Checker** | Runs the project's standard checks (tests, coverage and whatever else your project file lists) against their thresholds, and looks at the running result when the spec asks. Doesn't edit source. |
+| **Documenter** | Brings comments and docs in line with the change, writes a decision record when the spec settled something, and adds the changelog line. |
+
 ## Small and large changes
 
 - **Fast lane:** a small fix, like a typo or a label, skips the spec and the documenter but still gets a builder, a reviewer and a checker. The script measures the finished change, and anything too big, or touching a path you've marked as spec-only (dependency files, CI, migrations), goes back to needing a spec.
