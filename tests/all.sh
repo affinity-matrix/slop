@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run every test suite.
-#   bash tests/all.sh           all suites, plus the Python 3.8 check
+#   bash tests/all.sh           all suites, plus the versions check and the Python 3.8 check
 #   bash tests/all.sh --cov     the same, traced: fails if the scripts' line coverage is under COV_MIN (default 98)
 # If a python3.8 is installed the suites also run under it; otherwise that step says it was skipped.
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -24,6 +24,8 @@ fi
 echo "== suites =="
 suites || fails=1
 if [ "${1:-}" != "--plain" ]; then
+  echo "== versions =="
+  python3 "$HERE/versions.py" || fails=1
   echo "== python 3.8 =="
   python3 "$HERE/py38.py" || fails=1
   if command -v python3.8 >/dev/null; then

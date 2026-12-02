@@ -45,12 +45,12 @@ python3 skills/slop/scripts/scaffold.py upgrade  ~/Source/app  [--apply] [--rend
   - `--repos` (umbrella) also scans each project repo for mentions of the umbrella.
   - The worktree flags also work from inside the worktree: the checker finds the setup around it.
 
-`VERSION` in `slop_check.py` is the single source for the template version; the scaffold imports it.
+`VERSION` in `slop_check.py` is the single source for the template version; the scaffold imports it. "Versions" below says when it changes.
 
 ## Tests
 
 ```bash
-bash tests/all.sh           # every suite and the Python 3.8 check: about a minute, no model calls
+bash tests/all.sh           # every suite, the versions check and the Python 3.8 check: about a minute, no model calls
 bash tests/all.sh --cov     # the same, traced: fails if either script is under COV_MIN (default 98) percent line coverage
 python3 tests/mutate.py     # break the checker in small ways and see whether the suites notice
 ```
@@ -65,6 +65,7 @@ python3 tests/mutate.py     # break the checker in small ways and see whether th
 | `coverage.py`   | Line coverage of both scripts across every Python process a command starts, including the checker copies the scaffold installs; `--min N` fails below N percent                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `mutate.py`     | Mutation testing (see below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `py38.py`       | Static check that the scripts parse as Python 3.8 and use nothing added later; it has a self-test. `all.sh` also runs the suites under a real `python3.8` when one is on the PATH                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `versions.py`   | The release in `plugin.json`, the headings in `CHANGELOG.md` and `VERSION` in `slop_check.py` agree (see "Versions"); it has a self-test                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ### Writing tests
 
@@ -111,7 +112,7 @@ Edit the files under `skills/slop/templates/` and run `bash tests/all.sh`.
 - **Settings are JSON, not prose:** a number or a list the checker acts on (a spec's Contract, the fast lane's limits, a project's `never_fast` paths and `built_docs`) goes in a ````json` block under its heading, with every key required and no other allowed. Don't make the checker read one out of a sentence.
 - **Every template is in the manifest:** `upgrade` compares each file the scaffold writes, so a new template needs no extra step, but a renamed one shows up in existing setups as one `missing` file and one the manifest no longer knows.
 - **Shared files name no tooling:** the spec template and the team files point to the project file's "Standard checks" and "Checking changes". In an umbrella, the checker fails a shared file that names one project's folder, commands or tools.
-- **Upgrades:** when a change means existing setups should be upgraded, bump `VERSION` in `slop_check.py`, add a "From vN" note under "Checking, upgrading or adopting" in `SKILL.md` for anything `scaffold.py upgrade` can't do by replacing files (a format the user's own files must move to, say), and add an entry to `CHANGELOG.md`. While a version is unreleased, change it in place instead.
+- **Upgrades:** when a change means existing setups should be upgraded, bump `VERSION` in `slop_check.py`, add a "From vN" note under "Checking, upgrading or adopting" in `SKILL.md` for anything `scaffold.py upgrade` can't do by replacing files (a format the user's own files must move to, say), and name the new version in the changelog's heading: `## Unreleased (template vN)`. A template version goes up at most once between releases: while it is unreleased, change it in place instead.
 
 ## Changing the checker
 
@@ -122,9 +123,25 @@ Edit the files under `skills/slop/templates/` and run `bash tests/all.sh`.
 - The checker only reads. `guardrails.sh` checks that a run leaves the working tree as it found it.
 - Run `bash tests/all.sh --cov`, then `python3 tests/mutate.py` with a couple of seeds, and read any survivors near the code you changed.
 
+## Versions
+
+There are two numbers, and `tests/versions.py` fails the suites when they and the changelog disagree.
+
+- **The release** is `version` in `.claude-plugin/plugin.json`, as X.Y.Z. Claude Code offers an installed plugin an update only when that string changes, so nothing pushed to `main` reaches plugin users until it is bumped. A symlinked or copied skill is whatever commit it was taken from.
+- **The template version** is `VERSION` in `slop_check.py`, a whole number the scaffold writes into each setup's `AGENTS.md` and `workflow/tools/slop.json`. It goes up only when existing setups should be upgraded ("Changing the templates" has the steps), so most releases leave it alone.
+
+What a change does to the release number:
+
+- **Patch:** a fix, or wording. Existing setups have nothing to do.
+- **Minor:** something new. If it raises the template version, `scaffold.py upgrade` brings a setup up to date by replacing files.
+- **Major:** a new template version that needs a "From vN" note, because the user's own files must change.
+
+Every change a user of the skill would notice adds a line to `CHANGELOG.md` in the same commit, under `## Unreleased` at the top (add the heading if the last release is the first one there). A change to this repository alone (tests, evals, CI, this file) needs no line.
+
 ## Releasing
 
-1. Update `version` in `.claude-plugin/plugin.json` and add the entry to `CHANGELOG.md`.
+1. Pick the release number from the lines under `## Unreleased`. Set `version` in `.claude-plugin/plugin.json` to it, and rename that heading to `## X.Y.Z (template vN)`.
 2. Run `bash tests/all.sh --cov`.
-3. Check that the last run of `.github/workflows/tests.yml` on `main` passed.
+3. Commit that as `chore(release): X.Y.Z`, push, and check that the run of `.github/workflows/tests.yml` on `main` passed.
 4. Run the evals somewhere `git` works in the sandbox.
+5. Tag it with `claude plugin tag --push`, which checks the manifest and creates and pushes `slop--vX.Y.Z`.
