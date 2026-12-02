@@ -91,15 +91,15 @@ Not as root: one test needs a folder it can't write to.
 ## Evals
 
 ```bash
-claude plugin eval . --runs 1 --allow-tools Bash Write Edit --trust-plugin
+claude plugin eval . --runs 1 --allow-tools Bash Write Edit --trust-plugin --scaffold
 ```
 
 These use Claude Code's eval runner against eleven cases, so they cost tokens:
 
 - **The skill** (tags `trigger`, `adopt`, `check`, `models`, `remove`, `no-trigger`): two setups (single and umbrella), adopting an existing workflow, checking a setup, changing a role's model, removing a workflow (with and without open work), and two requests that must not trigger the skill.
-- **The workflow it installs** (tag `loop`): in a repo already set up, one spec taken from request to a closed spec on its branch, and a fast-lane request for a never-fast path that must be turned back. These must not load the skill: they test whether the generated files alone carry the procedure, which is most of what a user ever runs. They are long (the first starts five agents), and neither has been run yet.
+- **The workflow it installs** (tag `loop`): in a repo already set up, one spec taken from request to a closed spec on its branch, and a fast-lane request for a never-fast path that must be turned back. These must not load the skill: they test whether the generated files alone carry the procedure, which is most of what a user ever runs. The first is long (it starts five agents) and has not been run anywhere `git` works in the sandbox.
 
-Each case builds its own small fixture, so no `--scaffold` is needed. Results are written to `evals/results/`, which git ignores.
+Six cases build their fixture with a `scaffold_script`, which the runner only runs with `--scaffold`: without it they start in an empty folder and fail. Results are written to `evals/results/`, which git ignores.
 
 Nine cases are tagged `needs-git` and need a sandbox where `git` runs and `.claude/` is writable. The macOS eval sandbox allows neither, so they fail there for reasons that have nothing to do with the skill: run them elsewhere, or run only `--tag no-trigger` locally.
 
